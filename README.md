@@ -36,14 +36,14 @@ wrappers — every pixel is a hand-rolled fragment-shader geodesic.
   wobble, limb-brightened tube profile, periodic plasma knots, a
   termination shock at the far end, Kelvin-Helmholtz boundary instabilities,
   and spectral-aging colour gradient (blue-white → magenta → deep red).
-- **Detailed Milky-Way-like background**: noise-warped centerline,
-  variable thickness, asymmetric bulge, "Great Rift" dust lane offset
-  from the band centerline, Sagittarius-style star clouds, procedural
-  pink HII regions. Textures use local galactic (longitude, latitude)
-  coordinates so structure stretches along the band, not across it.
+- **Detailed Milky-Way-like background**: shared Galactic coordinates drive
+  a clumpy thin disk, faint thick disk, boxy warm central bulge, stellar
+  clouds, pink HII regions, and a patchy multi-scale Great Rift. The same
+  wavelength-dependent dust field attenuates both unresolved glow and
+  background stars, including realistic selective reddening.
 - **7 distant galaxies** (spiral / elliptical / starburst / barred), each
   with logarithmic spiral arms, dust lanes, HII knots, and bulge.
-- **6 nebulae**, **4 layers of stars** with realistic naked-eye colour
+- **6 nebulae**, **2 layers of stars** with realistic naked-eye colour
   distribution (white-yellow dominant, red giant tail, blue giant tail),
   **globular clusters**, and **selective dust reddening** so stars behind
   dust lanes appear redder, not just dimmer.

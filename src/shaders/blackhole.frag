@@ -202,99 +202,131 @@ vec3 starLayer(vec3 dir, float density, float scale, float seed,
   return col;
 }
 
-// Milky-Way-like band, far more detailed than a single Gaussian:
-//   - Tilted plane with noise-warped midline (the band itself wobbles
-//     instead of being a perfect great circle).
-//   - Variable thickness along its length: the band thickens near the
-//     bulge and thins out in the anticentre, with organic large-scale
-//     bulges and gaps.
-//   - Asymmetric bulge: the galactic centre is not a perfect Gaussian,
-//     it's perturbed and slightly squashed.
-//   - Dust lane runs along a SEPARATE noise-warped curve offset from the
-//     geometric midline (matches real Milky Way appearance from Earth).
-//   - Coarse "star cloud" hotspots (Sagittarius/Cygnus-style bright knots).
-//   - Pink H-II emission regions (procedural dots) studded along the band.
-//   - Multi-scale ridged dust filaments.
-vec3 galaxyBand(vec3 dir) {
+// Shared Milky-Way coordinates:
+//   x = galactic longitude around the sky
+//   y = true angular latitude
+//   z = subtly warped latitude relative to the optical mid-plane
+//   w = proximity to the central bulge
+vec4 galacticFrame(vec3 dir) {
   vec3 bandN = normalize(vec3(0.30, 0.86, 0.40));
   vec3 corePt = normalize(vec3(0.70, 0.15, -0.60));
   float latRaw = dot(dir, bandN);
-  vec3 along3  = normalize(dir - bandN * latRaw);
-
-  // Local galactic coordinates. This fixes the previous "tree trunk"
-  // artefact: using only along3 ignored latitude, so noise was constant
-  // along vertical lines. Now every texture samples (longitude, latitude).
+  float latitude = asin(clamp(latRaw, -1.0, 1.0));
   vec3 galX = normalize(corePt - bandN * dot(corePt, bandN));
   vec3 galY = normalize(cross(bandN, galX));
   float lon = atan(dot(dir, galY), dot(dir, galX));
-  vec3 bandCoord = vec3(lon, latRaw * 7.0, 0.0);
+  vec3 warpCoord = vec3(lon * 0.72, latitude * 0.9, 4.7);
+  float warpCoarse = fbm(warpCoord, 4) * 2.0 - 1.0;
+  float warpFine =
+      fbm(warpCoord * vec3(2.3, 1.7, 1.0) + 13.1, 3) * 2.0 - 1.0;
+  float warpedLatitude =
+      latitude - warpCoarse * 0.014 - warpFine * 0.0045;
+  float bulge =
+      exp(-0.5 * pow(lon / 0.62, 2.0));
+  return vec4(lon, latitude, warpedLatitude, bulge);
+}
 
-  // Warp the band's centerline with low-frequency noise along it. This
-  // is the single biggest "anti-perfect" change.
-  float warp1 = fbm(bandCoord * vec3(0.9, 0.18, 1.0) + 5.5, 4) * 2.0 - 1.0;
-  float warp2 = fbm(bandCoord * vec3(1.8, 0.35, 1.0) + 17.1, 4) * 2.0 - 1.0;
-  float lat   = latRaw - (warp1 * 0.045 + warp2 * 0.020);
+// Visible-light transmission through the Galactic ISM. The same field is
+// applied to unresolved glow and discrete background stars, so stars no longer
+// remain bright on top of an unrelated dark lane.
+vec3 galacticDust(vec4 gal) {
+  float lon = gal.x;
+  float lat = gal.z;
+  float bulge = gal.w;
+  vec3 coord = vec3(lon, lat * 8.0, 2.3);
 
-  // Variable band thickness along its length: thicker near the bulge,
-  // thinner in the anticentre, with gaps and bulges driven by noise.
-  float thickN = fbm(bandCoord * vec3(1.3, 0.22, 1.0) + 11.0, 4);
-  float thick  = mix(0.55, 1.7, thickN);  // 0.55x..1.7x
+  float dustWarp =
+      (fbm(coord * vec3(1.15, 0.55, 1.0) + 21.7, 4) * 2.0 - 1.0)
+    * 0.020;
+  float laneLatitude = lat - dustWarp + 0.008;
+  float mainLane =
+      exp(-0.5 * pow(laneLatitude / 0.022, 2.0));
+  float splitLane =
+      bulge
+    * (exp(-0.5 * pow((lat - 0.038) / 0.018, 2.0))
+       + exp(-0.5 * pow((lat + 0.034) / 0.020, 2.0)))
+    * 0.42;
 
-  // Main band: only one Gaussian envelope now (no rigid parallel arms).
-  // The thickness modulation does the irregular widening.
-  float band = exp(-(lat * lat) / (thick * thick) * 22.0);
+  float coarseCloud =
+      fbm(coord * vec3(1.7, 0.85, 1.0) - 7.4, 5);
+  float filament =
+      ridged(coord * vec3(6.5, 3.6, 1.0) + 11.3, 5);
+  float cloudMask =
+      smoothstep(0.48, 0.78, coarseCloud)
+    * exp(-0.5 * pow(lat / 0.095, 2.0));
+  float filamentMask =
+      smoothstep(0.48, 0.88, filament)
+    * exp(-0.5 * pow(lat / 0.070, 2.0));
 
-  // Multi-scale brightness texture along the band.
-  float n0   = fbm(bandCoord * vec3(2.4, 0.55, 1.0), 5);
-  float n1   = fbm(bandCoord * vec3(5.2, 1.10, 1.0) + 33.1, 4);
-  float n2   = fbm(bandCoord * vec3(10.0, 2.20, 1.0) - 7.7, 4);
+  // The Great Rift is broad and patchy toward the inner Galaxy rather than a
+  // perfectly continuous black stripe around the whole great circle.
+  float innerGalaxy =
+      exp(-0.5 * pow((lon + 0.34) / 0.92, 2.0));
+  float opticalDepth =
+      (0.42 + 0.88 * bulge)
+    * (mainLane * (0.30 + 1.25 * filamentMask)
+       + splitLane
+       + cloudMask * (0.35 + 0.95 * innerGalaxy));
+  opticalDepth = clamp(opticalDepth, 0.0, 3.6);
 
-  // Galactic centre direction (bulge): brighter, broader, asymmetric.
-  float coreCos = max(0.0, dot(dir, corePt));
-  // Asymmetric bulge: distort the radial coord with noise so it's not
-  // a perfect circle around corePt.
-  float bulgePerturb = fbm(dir * 4.0 + 99.7, 4) * 0.6 + 0.7;
-  float coreF  = pow(coreCos, 6.0) * bulgePerturb;
-  float bulgeBoost = exp(-lat * lat * 6.5) * coreF * 1.35;
+  // Approximate visible extinction curve: blue is removed most strongly,
+  // leaving reddened stars at the edges of dense molecular clouds.
+  return exp(-opticalDepth * vec3(0.68, 1.00, 1.48));
+}
 
-  // Star clouds: bright noisy hotspots scattered along the band, plus
-  // a couple of stronger knots concentrated near the bulge (mimics
-  // Sgr/Cyg/Sct star clouds).
-  float cloudN = pow(fbm(bandCoord * vec3(4.0, 0.9, 1.0) + 4.4, 4), 3.0);
-  float starClouds = cloudN * exp(-lat * lat * 30.0) * (0.4 + 1.6 * coreF);
+// Milky-Way surface brightness seen from inside the disk: a narrow clumpy
+// thin disk, a faint smooth thick disk, an asymmetric central bulge, dark
+// molecular clouds, and sparse H-II regions.
+vec3 galaxyBand(vec3 dir, vec4 gal, vec3 dustTransmission) {
+  float lon = gal.x;
+  float lat = gal.z;
+  float bulgeLongitude = gal.w;
+  vec3 coord = vec3(lon, lat * 7.0, 0.0);
 
-  // Dust lanes: ridged noise carves dark filaments. The dust lane
-  // doesn't run perfectly along midplane — it follows its own warped
-  // curve offset slightly below the geometric centre (Milky Way as seen
-  // from Earth has the dust lane below the band's apparent midline).
-  float dustWarp = fbm(bandCoord * vec3(1.1, 0.35, 1.0) + 22.0, 4) * 2.0 - 1.0;
-  float dustLat  = lat + 0.025 + dustWarp * 0.04;
-  float dustFine   = ridged(bandCoord * vec3(6.0, 3.0, 1.0) + 11.3, 5);
-  float dustCoarse = ridged(bandCoord * vec3(1.7, 1.0, 1.0) - 4.1,  4);
-  // Concentrated dust along the warped lane.
-  float duskMask = exp(-dustLat * dustLat * 200.0);
-  float greatRift = duskMask * smoothstep(-0.2, 0.5, coreF);
+  float thicknessNoise =
+      fbm(coord * vec3(1.15, 0.38, 1.0) + 5.4, 4);
+  float thinWidth =
+      mix(0.050, 0.105, bulgeLongitude)
+    * mix(0.78, 1.25, thicknessNoise);
+  float thinDisk =
+      exp(-0.5 * pow(lat / max(thinWidth, 0.025), 2.0));
+  float thickDisk =
+      exp(-0.5 * pow(lat / 0.205, 2.0));
 
-  float extLane = mix(0.18, 1.0, smoothstep(0.55, 0.90, dustFine));
-  extLane     *= mix(0.42, 1.0, smoothstep(0.40, 0.85, dustCoarse));
-  extLane     *= 1.0 - greatRift * 0.85;
-  // Add narrow ribbon of stronger extinction following the warped lane.
-  extLane     *= mix(0.55, 1.0, 1.0 - duskMask * 0.7);
+  float broadClouds =
+      fbm(coord * vec3(2.2, 0.70, 1.0) + 17.2, 5);
+  float fineClouds =
+      fbm(coord * vec3(6.8, 2.10, 1.0) - 9.1, 4);
+  float stellarClumps =
+      smoothstep(0.36, 0.82, broadClouds)
+    * mix(0.62, 1.28, fineClouds);
+  float starClouds =
+      pow(smoothstep(0.52, 0.86, broadClouds), 2.2)
+    * thinDisk
+    * (0.55 + 0.85 * bulgeLongitude);
 
-  // Stellar background colour gradient: cool blue-grey out in the disk,
-  // warmer toward bulge.
-  vec3 cool = vec3(0.07, 0.09, 0.16);
-  vec3 warm = vec3(0.24, 0.16, 0.10);
-  vec3 core = vec3(0.45, 0.30, 0.18);
-  vec3 base = mix(mix(cool, warm, smoothstep(0.0, 0.5, n0)), core, coreF);
+  // A slightly tilted, boxy bulge avoids a circular glowing blob at l=0.
+  float bulgeLon = lon + lat * 0.42;
+  float bulgeRadius =
+      pow(abs(bulgeLon) / 0.50, 1.55)
+    + pow(abs(lat) / 0.155, 1.70);
+  float bulge = exp(-bulgeRadius) * (0.76 + 0.34 * broadClouds);
 
-  // Composite brightness.
-  float brightness =
-      (band * (0.55 + 0.55 * thickN) + bulgeBoost + starClouds * 0.9) *
-      (0.30 + 0.85 * n0 + 0.20 * n1 + 0.10 * n2);
-  brightness *= extLane;
+  vec3 diskCool = vec3(0.075, 0.090, 0.135);
+  vec3 diskWarm = vec3(0.180, 0.125, 0.082);
+  vec3 bulgeWarm = vec3(0.42, 0.285, 0.165);
+  vec3 diskColor =
+      mix(diskCool, diskWarm,
+          clamp(0.20 + 0.58 * bulgeLongitude + 0.22 * broadClouds,
+                0.0, 1.0));
 
-  vec3 col = base * brightness;
+  float diskBrightness =
+      thinDisk * (0.22 + 0.72 * stellarClumps)
+    + thickDisk * (0.035 + 0.035 * bulgeLongitude)
+    + starClouds * 0.70;
+  vec3 col =
+      (diskColor * diskBrightness + bulgeWarm * bulge * 0.72)
+    * dustTransmission;
 
   // H-II regions: procedural pink emission dots along the band.
   {
@@ -313,13 +345,19 @@ vec3 galaxyBand(vec3 dir) {
         vec2  sp  = vec2(float(xo), float(yo)) + vec2(h2, h3);
         vec2  d   = fc - sp;
         float r2  = dot(d, d);
-        float bandWeight = exp(-lat * lat * 35.0);
+        float bandWeight =
+            exp(-0.5 * pow(lat / 0.065, 2.0))
+          * (0.30 + 0.70 * starClouds);
         float wide = exp(-r2 * 80.0);
         float hot  = exp(-r2 * 600.0);
-        vec3 tintHII = mix(vec3(1.20, 0.35, 0.65),
-                           vec3(0.55, 0.85, 1.00),
-                           h3 * 0.35);
-        col += tintHII * (wide * 0.18 + hot * 0.55) * bandWeight * extLane;
+        vec3 tintHII =
+            mix(vec3(1.10, 0.22, 0.30),
+                vec3(0.95, 0.42, 0.55), h3);
+        col +=
+            tintHII
+          * (wide * 0.12 + hot * 0.42)
+          * bandWeight
+          * mix(vec3(0.72), dustTransmission, 0.45);
       }
     }
   }
@@ -410,23 +448,6 @@ vec3 nebulae(vec3 dir) {
   return col;
 }
 
-// Interstellar dust extinction WITH reddening: blue absorbed more than
-// red. Returns a per-channel transmittance (1 = clear, ~0 = obscured).
-// Real ISM extinction follows roughly A(lambda) ~ 1/lambda, so blue
-// channel attenuates faster.
-vec3 dustExtinction(vec3 dir) {
-  float d  = ridged(dir * 2.4 - 5.1, 4);
-  float d2 = fbm(dir * 1.2 + 19.3, 4);
-  float depth = smoothstep(0.50, 0.88, d + d2 * 0.3);
-  // depth in [0,1]: 0 = no dust, 1 = thick lane.
-  // Per-channel: red barely affected, green moderate, blue heavy.
-  return vec3(
-    mix(1.0, 0.65, depth),
-    mix(1.0, 0.45, depth),
-    mix(1.0, 0.25, depth)
-  );
-}
-
 // Globular clusters: tiny soft fuzzy bright dots scattered along the
 // galactic band. Always warm yellow-white (old stellar populations).
 vec3 globularClusters(vec3 dir) {
@@ -466,24 +487,33 @@ vec3 globularClusters(vec3 dir) {
 }
 
 vec3 sampleStars(vec3 dir) {
-  // Galactic-plane proximity in [0, 1]: 1 on midplane, fades off-plane.
-  // Used to multiply star density so the band looks naturally crowded.
-  vec3 bandN = normalize(vec3(0.30, 0.86, 0.40));
-  float lat = dot(dir, bandN);
-  float plane = exp(-lat * lat * 9.0);
+  vec4 gal = galacticFrame(dir);
+  vec3 dustTransmission = galacticDust(gal);
 
-  // Four star layers at increasing angular density. The denser layers
-  // produce the "milky" speckle that gives the sky depth without obvious
+  // Discrete-star density follows the same thin disk and central enhancement
+  // as the unresolved glow instead of using an unrelated broad great circle.
+  float plane =
+      exp(-0.5 * pow(gal.z / 0.105, 2.0))
+    * (0.52 + 0.48 * gal.w);
+  plane = clamp(plane, 0.0, 1.0);
+
+  // Two star layers at increasing angular density. The denser layer
+  // produces the "milky" speckle that gives the sky depth without obvious
   // tiling.
   vec3 stars = vec3(0.0);
   stars += starLayer(dir, 0.05,  120.0,  1.0, plane) * 1.4;
   stars += starLayer(dir, 0.14,  320.0,  9.7, plane) * 0.8;
 
-  // Selective extinction: dust reddens stars instead of just dimming.
-  vec3 ext = dustExtinction(dir);
-  stars *= ext;
+  // Some catalogued stars are in front of the integrated dust column, so use
+  // a partial rather than full-column extinction for the discrete population.
+  stars *= mix(vec3(1.0), dustTransmission, 0.78);
 
-  vec3 sky = u_showNebulae ? (galaxyBand(dir) + nebulae(dir) + globularClusters(dir)) : vec3(0.0);
+  vec3 sky =
+      u_showNebulae
+      ? (galaxyBand(dir, gal, dustTransmission)
+         + nebulae(dir)
+         + globularClusters(dir))
+      : vec3(0.0);
   return stars + sky;
 }
 
