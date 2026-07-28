@@ -57,9 +57,24 @@
         cursor: pointer;
         white-space: nowrap;
       }
+      #controls .range-label {
+        justify-content: space-between;
+        margin-top: 7px;
+      }
       #controls input {
         margin: 0;
         accent-color: #9ecbff;
+      }
+      #controls input[type="range"] {
+        display: block;
+        width: 100%;
+        margin-top: 2px;
+        cursor: ew-resize;
+      }
+      #render-scale-value {
+        margin-left: 12px;
+        color: rgba(158, 203, 255, 0.95);
+        font-variant-numeric: tabular-nums;
       }
       #controls button {
         margin-top: 8px;
@@ -101,6 +116,19 @@
       <label><input id="toggle-photon-ring" type="checkbox" checked /> Photon ring</label>
       <label><input id="toggle-jets" type="checkbox" checked /> Relativistic jets</label>
       <label><input id="toggle-nebulae" type="checkbox" checked /> Nebulae / galaxies</label>
+      <label class="range-label" for="render-scale">
+        <span>Render scale</span>
+        <output id="render-scale-value" for="render-scale">100%</output>
+      </label>
+      <input
+        id="render-scale"
+        type="range"
+        min="25"
+        max="150"
+        step="5"
+        value="100"
+        aria-label="Render scale"
+      />
       <button id="capture-4k">Capture 4K PNG</button>
     </div>
     <div id="hud">drag: orbit · wheel: zoom</div>

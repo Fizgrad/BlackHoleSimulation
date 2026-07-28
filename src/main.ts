@@ -249,15 +249,33 @@ gl.uniform1i(U.u_galaxyTex, 2);
 loadGalaxyTextures().catch(() => { /* ignore load errors */ });
 
 const DPR_CAP = 1.5;
+const MIN_RENDER_SCALE = 0.25;
+const MAX_RENDER_SCALE = 1.5;
+let renderScale = 1.0;
+
+const renderScaleInput =
+  document.getElementById('render-scale') as HTMLInputElement | null;
+const renderScaleValue =
+  document.getElementById('render-scale-value') as HTMLOutputElement | null;
+
+function updateRenderScaleOutput(w: number, h: number): void {
+  if (!renderScaleValue) return;
+  const percent = Math.round(renderScale * 100);
+  const label = `${percent}% · ${w}×${h}`;
+  if (renderScaleValue.value !== label) {
+    renderScaleValue.value = label;
+  }
+}
 
 function resize(): void {
   const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
-  const w = Math.max(1, Math.floor(canvas!.clientWidth * dpr));
-  const h = Math.max(1, Math.floor(canvas!.clientHeight * dpr));
+  const w = Math.max(1, Math.floor(canvas!.clientWidth * dpr * renderScale));
+  const h = Math.max(1, Math.floor(canvas!.clientHeight * dpr * renderScale));
   if (canvas!.width !== w || canvas!.height !== h) {
     canvas!.width = w;
     canvas!.height = h;
   }
+  updateRenderScaleOutput(w, h);
 
   // Resize render targets to match.
   resizeRenderTarget(gl, sceneRT, w, h);
@@ -271,6 +289,15 @@ function resize(): void {
 }
 
 window.addEventListener('resize', resize);
+renderScaleInput?.addEventListener('input', () => {
+  const requestedScale = Number(renderScaleInput.value) / 100;
+  if (!Number.isFinite(requestedScale)) return;
+  renderScale = Math.min(
+    MAX_RENDER_SCALE,
+    Math.max(MIN_RENDER_SCALE, requestedScale),
+  );
+  resize();
+});
 resize();
 
 // --- input: orbit + zoom -------------------------------------------------

@@ -60,7 +60,8 @@ wrappers — every pixel is a hand-rolled fragment-shader geodesic.
   white.
 - FPS / frame-time counter (top-right).
 - **Feature toggle panel** (top-left) for Bloom, Accretion disk, Photon
-  ring, Relativistic jets, and Nebulae / galaxies.
+  ring, Relativistic jets, and Nebulae / galaxies, plus a live **25–150%
+  render-scale slider** for balancing image quality and GPU performance.
 
 ## Stack
 
