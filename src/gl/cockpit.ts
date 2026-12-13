@@ -1,5 +1,5 @@
 import cabinUrl from '../assets/cockpit.png';
-import { dot, type Flight } from '../scene/flight';
+import { cockpitView, dot, type Flight } from '../scene/flight';
 
 const amber = '#ffbf78';
 const ice = '#a7efff';
@@ -19,7 +19,7 @@ function drawPanel(ctx: CanvasRenderingContext2D, range: string, speed: string,
   }
   text('RANGE / Rs', 210, 64, 36, ice);
   text(range, 210, 153, 84, '#f4f9fa');
-  text(state, 210, 217, 36, state.includes('LIMIT') || state === 'PROXIMITY' ? '#ff855e' : amber);
+  text(state, 210, 217, 36, state.includes('LIMIT') || state === 'PROXIMITY' || state === 'RIM LOCK' ? '#ff855e' : amber);
   text('SPEED / Rs·s⁻¹', 910, 64, 36, ice);
   text(speed, 910, 153, 84, '#f4f9fa');
   for (let i = 0; i < 24; i++) {
@@ -111,10 +111,12 @@ export function createCockpit(gl: WebGL2RenderingContext, invalidate: () => void
       const range = (radius / rs).toFixed(2);
       const speed = (Math.hypot(...ship.velocity) / rs).toFixed(2);
       const state = paused ? 'PAUSED' : ship.limit === 'inner' ? 'NEAR LIMIT' :
-        ship.limit === 'outer' ? 'FAR LIMIT' : radius < 6 * rs ? 'PROXIMITY' :
+        ship.limit === 'outer' ? 'FAR LIMIT' : ship.gaze > 0.06 ? 'RIM LOCK' :
+        radius < 6 * rs ? 'PROXIMITY' :
         ship.cruise ? 'CRUISE' : ship.locked ? 'TRACKING' : 'FREE FLIGHT';
-      const angle = Math.acos(Math.min(1, Math.max(-1, -dot(ship.pos, ship.forward) / radius)));
-      const bearing = angle < 0.01 ? 0 : Math.atan2(dot(ship.pos, ship.up), -dot(ship.pos, ship.right)) + ship.bank;
+      const view = cockpitView(ship, rs);
+      const angle = Math.acos(Math.min(1, Math.max(-1, -dot(ship.pos, view.forward) / radius)));
+      const bearing = angle < 0.01 ? 0 : Math.atan2(dot(ship.pos, view.up), -dot(ship.pos, view.right));
       const roll = Math.atan2(ship.right[1], ship.up[1]) + ship.bank;
       const key = [range, speed, state, bearing.toFixed(2), angle.toFixed(2), roll.toFixed(2)].join();
       if (previous === key) return;

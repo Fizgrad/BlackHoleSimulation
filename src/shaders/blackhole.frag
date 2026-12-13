@@ -27,9 +27,6 @@ in vec2 v_ndc;
 out vec4 fragColor;
 
 uniform vec2  u_resolution;
-uniform float u_time;
-uniform sampler3D u_noise;
-uniform float u_orbitSpeed;
 
 uniform vec3  u_camPos;
 uniform vec3  u_camForward;
@@ -37,10 +34,6 @@ uniform vec3  u_camRight;
 uniform vec3  u_camUp;
 uniform float u_fovTan;
 uniform float u_axisOffset;
-
-uniform float u_rs;
-uniform float u_diskInner;
-uniform float u_diskOuter;
 
 uniform int   u_maxSteps;
 uniform float u_dPhi;
@@ -66,37 +59,7 @@ float hash31(vec3 p) {
   return fract((p.x + p.y) * p.z);
 }
 
-float vnoise(vec3 p) {
-  vec3 f = fract(p);
-  vec3 q = floor(p) + f * f * (3.0 - 2.0 * f);
-  return textureLod(u_noise, (q + 0.5) / vec3(textureSize(u_noise, 0)), 0.0).r;
-}
-
-float fbm(vec3 p, int octaves) {
-  float a = 0.5, s = 0.0, n = 0.0;
-  for (int i = 0; i < 8; i++) {
-    if (i >= octaves) break;
-    s += a * vnoise(p);
-    n += a;
-    p *= 2.03;
-    a *= 0.5;
-  }
-  return s / max(n, 1e-4);
-}
-
-float ridged(vec3 p, int octaves) {
-  float a = 0.5, s = 0.0, n = 0.0;
-  for (int i = 0; i < 8; i++) {
-    if (i >= octaves) break;
-    float v = 1.0 - abs(vnoise(p) * 2.0 - 1.0);
-    v *= v;
-    s += a * v;
-    n += a;
-    p *= 2.1;
-    a *= 0.5;
-  }
-  return s / max(n, 1e-4);
-}
+#include "disk.frag"
 
 // --- starfield ----------------------------------------------------------
 
@@ -349,45 +312,6 @@ vec3 sampleStars(vec3 dir, vec3 footprint) {
 
 // --- accretion disk -----------------------------------------------------
 
-// Embed azimuth on a circle so even highly stretched filaments join at ±pi.
-// Log radius keeps the eddies roughly proportional to local orbital radius.
-float diskFlow(float azimuth, float logR, float age, float velocity, float detail) {
-  float angle = azimuth - velocity * age + 1.55 * logR;
-  vec2 orbit = vec2(cos(angle), sin(angle));
-  vec3 p = vec3(orbit * 5.2, logR * 21.0);
-  float eddy = fbm(p * vec3(0.54, 0.54, 0.45) + 21.2, 3) - 0.5;
-  float curl = fbm(p * 1.7 + 5.4, 3) - 0.5;
-  p.z += 3.8 * eddy + (0.42 + 0.58 * detail) * curl;
-  p.xy += vec2(-orbit.y, orbit.x) * (0.85 * curl + 1.2 * eddy);
-  float lanes = fbm(p, 4);
-  vec3 filaments = p * vec3(2.6, 2.6, 4.4) + lanes * 1.1;
-  float body = 0.96 * eddy + 1.12 * (lanes - 0.5) + 0.22 * curl;
-  if (detail <= 0.0) return body;
-  float threads = ridged(filaments, 2);
-  float grain = vnoise(filaments * vec3(2.8, 2.8, 1.7));
-  return body + detail * (0.56 * (threads - 0.42) + 0.25 * (grain - 0.5));
-}
-
-// Two staggered, co-rotating fields. Reset each field only while invisible,
-// so local Keplerian shear stays bounded even after hours of animation.
-float plasma(float angle, float logR, float detail) {
-  float omega = u_orbitSpeed * exp(-1.5 * max(logR, log(0.8)));
-  float phase = fract(u_time / 12.0);
-  float a = diskFlow(angle, logR, 12.0 * (phase - 0.5), omega, detail);
-  float b = diskFlow(angle + 2.4, logR, 12.0 * (fract(phase + 0.5) - 0.5), omega, detail);
-  float w = smoothstep(0.0, 0.5, abs(phase - 0.5));
-  return dot(normalize(vec2(1.0 - w, w)), vec2(a, b));
-}
-
-// A visible-light palette for redshifted gas through white-hot plasma.
-// Input includes gravitational and line-of-sight Doppler shifts.
-vec3 thermalTint(float heat) {
-  vec3 c = mix(vec3(1.0, 0.07, 0.022), vec3(1.0, 0.26, 0.075),
-               smoothstep(0.30, 0.74, heat));
-  c = mix(c, vec3(1.0, 0.72, 0.41), smoothstep(0.70, 1.07, heat));
-  return mix(c, vec3(0.86, 0.935, 1.0), smoothstep(0.98, 1.38, heat));
-}
-
 // Premultiplied emission and extinction at one equatorial crossing.
 vec4 sampleDisk(vec3 p, vec3 viewDir) {
   float r = length(p.xz);
@@ -398,7 +322,7 @@ vec4 sampleDisk(vec3 p, vec3 viewDir) {
                   / (r * u_resolution.y * max(0.055, abs(viewDir.y)));
   float detail = 1.0 - smoothstep(0.009, 0.068, footprint);
   float logR = log(x);
-  float angle = atan(p.z, p.x) - 0.047 * u_time + 1.94;
+  float angle = diskAngle(p);
   // At grazing angles, the pixel stretches in the direction of the ray
   // projected onto the disk. Integrate along that axis in polar space.
   vec2 direction = vec2(dot(vec2(-p.z, p.x), viewDir.xz), dot(p.xz, viewDir.xz)) / r;
@@ -408,31 +332,7 @@ vec4 sampleDisk(vec3 p, vec3 viewDir) {
   if (span > 0.0) {
     flow = 0.5 * (flow + plasma(angle + offset.x, logR + offset.y, detail));
   }
-  float gas = exp2(clamp(4.55 * flow, -4.0, 2.6));
-  float edge = r - 0.45 * u_rs * flow;
-  float outer = 1.0 - smoothstep(0.48 * u_diskOuter, 1.08 * u_diskOuter, edge);
-  float inner = smoothstep(0.91, 1.16, edge / u_diskInner);
-  float plunge = (1.0 - inner) * smoothstep(0.70, 1.02, x)
-               * (0.38 + 1.5 * smoothstep(-0.18, 0.28, flow));
-
-  // Thin-disk flux ~ (1 - sqrt(r_in/r)) / r^3, with faint streams
-  // continuing across the inner boundary as the material plunges in.
-  float invX = min(1.0, u_diskInner / edge);
-  float flux = 17.65 * invX * invX * invX * (1.0 - sqrt(invX));
-  float beta = sqrt(0.5 * u_rs / max(r - u_rs, u_rs));
-  float mu = dot(vec2(-p.z, p.x) / r, viewDir.xz);
-  float doppler = sqrt(1.0 - beta * beta) / (1.0 - beta * mu);
-  float redshift = sqrt(1.0 - u_rs / r);
-  float shift = redshift * doppler;
-  float heat = pow(max(flux, 0.045), 0.25) * (0.44 + 0.63 * shift)
-             * (1.0 + 0.38 * flow);
-  vec3 tint = thermalTint(heat);
-  float path = inversesqrt(0.14 + viewDir.y * viewDir.y);
-  float tau = outer * (2.3 * inner + 0.35 * plunge) * path * sqrt(gas);
-  float opacity = 1.0 - exp(-tau);
-  float radiance = (2.45 * flux + 0.14 * plunge) * gas
-                 * shift * shift * shift;
-  return vec4(tint * radiance * opacity, opacity);
+  return diskEmission(p, viewDir, flow);
 }
 
 // Optically thin gas above both photospheres. Fade the height and heat
@@ -506,6 +406,8 @@ struct Hit {
   vec3 escapeDir;   // direction to sample background, valid if !horizon
 };
 
+#include "bodies.frag"
+
 Hit traceRay(vec3 ro, vec3 rd) {
   Hit h;
   h.horizon = false;
@@ -524,6 +426,16 @@ Hit traceRay(vec3 ro, vec3 rd) {
   }
   n = normalize(n);
   vec3 e2 = normalize(cross(n, e1c));
+  // All points on the geodesic lie in one plane through the origin.
+  // Reject entire orbits before entering the costly integration loop.
+  bvec3 candidates = bodyCandidates(n);
+  bool local = u_showOrbits && any(candidates);
+  if (u_showOrbits && r0 > 0.92 * u_belt.x * u_rs && dot(ro, rd) < 0.0) {
+    // The nearby stream is entirely outside the disk; test the incoming
+    // half-ray up to closest approach with the local coordinate tangent.
+    vec3 tangent = normalize(rd + e1c * dot(rd, e1c) * (sqrt(1.0 - u_rs / r0) - 1.0));
+    applyDebris(h, ro / u_rs, tangent, -dot(ro, tangent) / u_rs, -1.0);
+  }
 
   float rdRad = dot(rd, e1c);
   float rdTan = max(dot(rd, e2), 1e-6);
@@ -534,9 +446,17 @@ Hit traceRay(vec3 ro, vec3 rd) {
   // Critical impact parameter b_c = 3 sqrt(3) rs / 2. Approximate the
   // unresolved higher-order images by an energy-limited line profile.
   float pixel = 2.0 * u_fovTan * r0 / u_resolution.y;
-  float width = max(0.009 * u_rs, 0.58 * pixel);
-  float dist = abs(impact - 1.5 * sqrt(3.0) * u_rs);
-  float ring = u_showPhotonRing ? (0.011 * u_rs / width)
+  // b alone cannot distinguish inward and outward tangents, and db/dα
+  // vanishes at the photon sphere. Measure chord distance to the single
+  // critical direction in the observer's own sky instead. Its cosine
+  // changes sign continuously when the shell surrounds the observer.
+  float x = u_rs / r0;
+  vec2 critical = vec2((1.5 * x - 1.0) * sqrt(1.0 + 3.0 * x),
+                       1.5 * sqrt(3.0) * x * sqrt(1.0 - x));
+  float dist = length(vec2(rdRad, rdTan) - critical) * r0;
+  float line = min(0.009 * u_rs, 0.0019 * r0);
+  float width = max(line, 0.58 * pixel);
+  float ring = u_showPhotonRing ? (1.22 * line / width)
     * (exp(-0.5 * (dist / width) * (dist / width))
      + 0.07 * exp(-dist / (4.0 * width))) : 0.0;
 
@@ -589,12 +509,28 @@ Hit traceRay(vec3 ro, vec3 rd) {
       float delta = u < -uNext ? atan(-u / du) : dPhi + atan(-uNext / duNext);
       vec2 end = angle * cos(delta) + vec2(-angle.y, angle.x) * sin(delta);
       h.escapeDir = normalize(end.x * e1c + end.y * e2);
+      if (u_showOrbits && (rdRad < 0.0 || r0 < 1.1 * u_belt.x * u_rs)) {
+        // Trace the outgoing stream on the asymptote of the lensed ray.
+        vec3 closest = -cross(n, h.escapeDir) * (impact / u_rs);
+        float start = rdRad > 0.0 ? max(0.0, dot(ro / u_rs, h.escapeDir)) : 0.0;
+        applyDebris(h, closest + start * h.escapeDir, h.escapeDir, 2.0 * u_belt.x, 1.0);
+      }
+      // The final step can span the entire outer system. At infinity
+      // the ray is offset from the origin by its impact parameter.
+      if (local) {
+        vec3 farPoint = h.escapeDir * (110.0 * u_rs) - cross(n, h.escapeDir) * impact;
+        if (length(prevPos) < 110.0 * u_rs) bodySegment(h, prevPos, farPoint, candidates);
+      }
       return h;
     }
 
     angle = stepRotation * angle;
     float rNext = 1.0 / uNext;
     vec3 pNext = (angle.x * e1c + angle.y * e2) * rNext;
+    if (local && min(u, uNext) * u_rs < 0.066 && bodySegment(h, prevPos, pNext, candidates)) {
+      h.horizon = true;
+      return h;
+    }
 
     // Composite the thin line once, behind any foreground extinction.
     if (ring > 0.0001 && rNext < 1.85 * u_rs) {

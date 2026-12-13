@@ -2,6 +2,9 @@ import type { CameraBasis } from './camera';
 
 type Vec = CameraBasis['pos'];
 
+export const INNER_LIMIT = 1.08;
+export const OUTER_LIMIT = 96;
+
 export interface PilotInput {
   forward: number;
   strafe: number;
@@ -23,12 +26,30 @@ export interface Flight extends CameraBasis {
   turnY: number;
   bank: number;
   thrust: number;
+  // The pilot can look up at the critical curve while the ship still
+  // points radially inward. This angle is not part of the thrust frame.
+  gaze: number;
+}
+
+// Angular radius of the shadow in the local static frame. Use cos(alpha)
+// to keep the correct hemisphere on either side of the photon sphere.
+export function shadowAngle(distance: number): number {
+  const inv = 1 / distance;
+  return Math.acos(Math.min(1, Math.max(-1, (1 - 1.5 * inv) * Math.sqrt(1 + 3 * inv))));
+}
+
+function rimAngle(distance: number): number {
+  // Keep a sliver of sky above the limb as it grows beyond the window.
+  const a = shadowAngle(distance) - 0.245;
+  const tilt = a < 0 ? 0 : a < 0.19 ? a * a / 0.38 : a - 0.095;
+  const t = Math.min(1, Math.max(0, (3.9 - distance) / 2.8));
+  return tilt + 0.39 * t * t * (3 - 2 * t);
 }
 
 export function launch(basis: CameraBasis, cruise: boolean): Flight {
   return {
     ...basis, velocity: [0, 0, 0], locked: true, cruise, limit: null,
-    turnX: 0, turnY: 0, bank: 0, thrust: 0,
+    turnX: 0, turnY: 0, bank: 0, thrust: 0, gaze: 0,
   };
 }
 
@@ -57,7 +78,14 @@ function rotate(v: Vec, axis: Vec, angle: number): Vec {
   return add(add(mul(v, c), cross(axis, v), Math.sin(angle)), axis, dot(v, axis) * (1 - c));
 }
 
-export function setLock(ship: Flight, locked: boolean): void {
+export function setLock(ship: Flight, locked: boolean, rs = 1): void {
+  if (locked === ship.locked) return;
+  // Change coordinate frames, not the visible direction. In particular,
+  // re-acquiring rim lock must not apply a second 140-degree pitch.
+  const next = locked ? rimAngle(Math.hypot(...ship.pos) / rs) : 0;
+  turn(ship, ship.right, ship.gaze - next);
+  ship.up = unit(cross(ship.right, ship.forward));
+  ship.gaze = next;
   ship.locked = locked;
   if (!locked) ship.cruise = false;
   ship.turnX = ship.turnY = 0;
@@ -125,7 +153,7 @@ function translate(ship: Flight, dt: number, rs: number): void {
     ship.pos = add(ship.pos, ship.velocity, dt);
   }
   const radius = Math.hypot(...ship.pos);
-  const min = 4.2 * rs, max = 96 * rs;
+  const min = INNER_LIMIT * rs, max = OUTER_LIMIT * rs;
   ship.limit = radius <= min + 0.002 * rs ? 'inner' : radius >= max - 0.002 * rs ? 'outer' : null;
   if (radius < min || radius > max) {
     const outward = mul(ship.pos, 1 / radius);
@@ -140,8 +168,11 @@ export function advanceFlight(ship: Flight, input: PilotInput, dt: number, rs: n
   const side = ship.cruise ? 0.52 : strafe;
   const distance = Math.hypot(...ship.pos) / rs;
   const topSpeed = Math.min(6.2, 0.34 * distance) * (boost ? 2.15 : 1);
+  // Slow the last part of an approach, not the retrograde escape or orbit.
+  const easing = Math.min(1, Math.max(0.055, (distance - 1) / 1.25));
+  const ahead = ship.locked && forward > 0 ? forward * easing : forward;
   const throttle = brake ? 0 : topSpeed * rs / Math.max(1, Math.hypot(forward, side, lift));
-  const desired = add(add(mul(ship.forward, forward), ship.up, lift), ship.right, side);
+  const desired = add(add(mul(ship.forward, ahead), ship.up, lift), ship.right, side);
   const response = 1 - Math.exp(-(brake ? 16 : 3.6) * dt);
   ship.velocity = add(mul(ship.velocity, 1 - response), desired, throttle * response);
   if (Math.hypot(...ship.velocity) < rs * 0.0001) ship.velocity = [0, 0, 0];
@@ -149,15 +180,25 @@ export function advanceFlight(ship: Flight, input: PilotInput, dt: number, rs: n
   ship.thrust += ((brake ? 0 : forward * (boost ? 1 : 0.45)) - ship.thrust) * response;
   translate(ship, dt, rs);
   aim(ship, input, dt);
+  if (ship.locked) {
+    const angle = rimAngle(Math.hypot(...ship.pos) / rs);
+    ship.gaze += (angle - ship.gaze) * (1 - Math.exp(-11 * dt));
+  }
 }
 
 // Keep the optical axis above the dashboard; bank slightly under lateral load.
-export function cockpitView(ship: Flight): CameraBasis {
+export function cockpitView(ship: Flight, rs: number): CameraBasis {
   const c = Math.cos(ship.bank), s = Math.sin(ship.bank);
+  const forward = rotate(ship.forward, ship.right, ship.gaze);
+  const up = cross(ship.right, forward);
+  const distance = Math.hypot(...ship.pos) / rs;
+  // Widen gradually as the limb moves overhead. The apparent shadow must
+  // keep growing even in the middle of the approach.
+  const near = 1 / (1 + (distance / 7.6) ** 3);
   return {
-    pos: ship.pos, forward: ship.forward,
-    right: add(mul(ship.right, c), ship.up, s),
-    up: add(mul(ship.up, c), ship.right, -s),
-    fovTan: 0.565 + 0.045 * ship.thrust,
+    pos: ship.pos, forward,
+    right: add(mul(ship.right, c), up, s),
+    up: add(mul(up, c), ship.right, -s),
+    fovTan: 0.286 + 0.36 * near + 0.012 * ship.thrust,
   };
 }

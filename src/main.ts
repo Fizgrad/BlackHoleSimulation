@@ -1,5 +1,7 @@
 import vertSrc from './shaders/fullscreen.vert?raw';
 import sceneFragSrc from './shaders/blackhole.frag?raw';
+import { createDiskLight, createDiskProgram } from './gl/diskLight';
+import bodiesSrc from './shaders/bodies.frag?raw';
 import downsampleFragSrc from './shaders/bloom_downsample.frag?raw';
 import upsampleFragSrc from './shaders/bloom_upsample.frag?raw';
 import compositeFragSrc from './shaders/composite.frag?raw';
@@ -15,6 +17,7 @@ import {
 import { advanceOrbit, createOrbitCamera, computeCameraBasis } from './scene/camera';
 import { advanceFlight, cockpitView, launch, setLock, steer, type Flight } from './scene/flight';
 import { createPilot } from './scene/pilot';
+import { BELT_RADIUS, EPOCH, orbitalRate, orbits, updateOrbits } from './scene/orbits';
 import { createCockpit } from './gl/cockpit';
 import { createSound } from './audio/sound';
 
@@ -24,7 +27,18 @@ if (!canvas) throw new Error('canvas#gl not found');
 const gl = createGL(canvas);
 checkFloatFBOSupport(gl);
 
-const sceneProgram = createProgram(gl, vertSrc, sceneFragSrc);
+const physics = {
+  rs: 1.0,
+  diskInner: 3.0,
+  diskOuter: 14.0,
+  maxSteps: 400,
+  dPhi: 0.10,
+  orbitSpeed: 0.32, // radians per second at the inner disk edge
+};
+
+const sceneProgram = createDiskProgram(gl, sceneFragSrc.replace('#include "bodies.frag"', bodiesSrc), physics);
+const diskLight = createDiskLight(gl, physics);
+const bodies = new Float32Array(orbits.length * 4);
 const downsampleProgram = createProgram(gl, vertSrc, downsampleFragSrc);
 const upsampleProgram = createProgram(gl, vertSrc, upsampleFragSrc);
 const compositeProgram = createProgram(gl, vertSrc, compositeFragSrc);
@@ -34,22 +48,21 @@ const vao = createFullscreenTriangle(gl);
 const U = getUniformLocations(gl, sceneProgram, [
   'u_resolution',
   'u_time',
-  'u_noise',
-  'u_orbitSpeed',
   'u_camPos',
   'u_camForward',
   'u_camRight',
   'u_camUp',
   'u_fovTan',
   'u_axisOffset',
-  'u_rs',
-  'u_diskInner',
-  'u_diskOuter',
   'u_maxSteps',
   'u_dPhi',
   'u_showDisk',
   'u_showPhotonRing',
   'u_showJets',
+  'u_showOrbits',
+  'u_bodies[0]',
+  'u_belt',
+  'u_diskLight',
   'u_showNebulae',
   'u_galaxyTex',
   'u_galaxyPhotos',
@@ -99,15 +112,6 @@ const sound = createSound();
 let ship: Flight | null = null;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let boarding = 1;
-
-const physics = {
-  rs: 1.0,
-  diskInner: 3.0,
-  diskOuter: 14.0,
-  maxSteps: 400,
-  dPhi: 0.10,
-  orbitSpeed: 0.32, // radians per second at the inner disk edge
-};
 
 // --- galaxy textures (real Hubble images) --------------------------------
 
@@ -180,8 +184,6 @@ async function loadGalaxyTextures(): Promise<void> {
 gl.useProgram(sceneProgram);
 gl.activeTexture(gl.TEXTURE3);
 createNoiseVolume(gl);
-gl.uniform1i(U.u_noise, 3);
-gl.uniform1f(U.u_orbitSpeed, physics.orbitSpeed);
 gl.uniform3fv(U['u_galaxyCenter[0]'], galaxyList.flatMap(g => normalize3(g.center)));
 gl.uniform3fv(U['u_galaxyElong[0]'], galaxyList.flatMap(g => normalize3(g.elong)));
 gl.uniform1fv(U['u_galaxyScale[0]'], galaxyList.map(g => g.scale));
@@ -436,7 +438,7 @@ flightBtn.addEventListener('pointerenter', cockpit.load);
 flightBtn.addEventListener('focus', cockpit.load);
 lockBtn.addEventListener('click', () => {
   if (!ship) return;
-  setLock(ship, !ship.locked);
+  setLock(ship, !ship.locked, physics.rs);
   showFlightStatus();
   needsRender = true;
 });
@@ -444,7 +446,7 @@ orbit.addEventListener('click', () => {
   if (ship) {
     ship.cruise = !ship.cruise;
     if (ship.cruise) {
-      setLock(ship, true);
+      setLock(ship, true, physics.rs);
       if (paused) playback.click();
     }
     showFlightStatus();
@@ -531,19 +533,24 @@ gl.bindVertexArray(vao);
 
 // Static scene uniforms (set once).
 gl.useProgram(sceneProgram);
-gl.uniform1f(U.u_rs, physics.rs);
-gl.uniform1f(U.u_diskInner, physics.diskInner);
-gl.uniform1f(U.u_diskOuter, physics.diskOuter);
 gl.uniform1i(U.u_maxSteps, physics.maxSteps);
 gl.uniform1f(U.u_dPhi, physics.dPhi);
+gl.uniform1i(U.u_diskLight, 6);
 
 // --- render loop ---------------------------------------------------------
 
 function renderScene(t: number, seated: number): void {
-  const basis = ship ? cockpitView(ship) : computeCameraBasis(cam);
+  const basis = ship ? cockpitView(ship, physics.rs) : computeCameraBasis(cam);
+  const inner = physics.diskInner / physics.rs;
+  if (features.orbits) {
+    updateOrbits(bodies, t, inner, physics.orbitSpeed);
+    if (features.disk) diskLight.update(t, bodies);
+  }
 
   bindRenderTarget(gl, sceneRT);
   gl.useProgram(sceneProgram);
+  gl.activeTexture(gl.TEXTURE6);
+  gl.bindTexture(gl.TEXTURE_2D, diskLight.target.tex);
 
   gl.uniform2f(U.u_resolution, sceneRT.width, sceneRT.height);
   gl.uniform1f(U.u_time, t);
@@ -560,6 +567,11 @@ function renderScene(t: number, seated: number): void {
   gl.uniform1i(U.u_showDisk, features.disk ? 1 : 0);
   gl.uniform1i(U.u_showPhotonRing, features.photonRing ? 1 : 0);
   gl.uniform1i(U.u_showJets, features.jets ? 1 : 0);
+  gl.uniform1i(U.u_showOrbits, features.orbits ? 1 : 0);
+  if (features.orbits) {
+    gl.uniform4fv(U['u_bodies[0]'], bodies);
+    gl.uniform2f(U.u_belt, BELT_RADIUS, (t - EPOCH) * orbitalRate(BELT_RADIUS, inner, physics.orbitSpeed));
+  }
   gl.uniform1i(U.u_showNebulae, features.nebulae ? 1 : 0);
 
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -574,6 +586,7 @@ interface FeatureToggles {
   disk: boolean;
   photonRing: boolean;
   jets: boolean;
+  orbits: boolean;
   nebulae: boolean;
 }
 
@@ -582,6 +595,7 @@ const features: FeatureToggles = {
   disk: true,
   photonRing: true,
   jets: true,
+  orbits: true,
   nebulae: true,
 };
 
@@ -599,6 +613,7 @@ bindToggle('toggle-bloom', 'bloom');
 bindToggle('toggle-disk', 'disk');
 bindToggle('toggle-photon-ring', 'photonRing');
 bindToggle('toggle-jets', 'jets');
+bindToggle('toggle-orbits', 'orbits');
 bindToggle('toggle-nebulae', 'nebulae');
 
 function renderBloom(): void {
@@ -683,7 +698,7 @@ function updateFps(now: number): void {
 
 // --- render loop ----------------------------------------------------------
 
-let simulationTime = 42;
+let simulationTime = EPOCH;
 
 function renderCurrentFrame(seated = boarding * boarding * (3 - 2 * boarding)): void {
   renderScene(simulationTime, seated);

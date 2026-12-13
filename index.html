@@ -19,6 +19,7 @@
         <label><input id="toggle-disk" type="checkbox" checked /> Accretion disk</label>
         <label><input id="toggle-photon-ring" type="checkbox" checked /> Photon ring</label>
         <label><input id="toggle-jets" type="checkbox" checked /> Relativistic jets</label>
+        <label><input id="toggle-orbits" type="checkbox" checked /> Orbiting bodies</label>
         <label><input id="toggle-nebulae" type="checkbox" checked /> Nebulae / galaxies</label>
         <label class="auto-label"><input id="auto-scale" type="checkbox" /> Adaptive resolution</label>
         <label class="range-label" for="render-scale">
@@ -55,6 +56,7 @@
           <p>Shift / X <span>Boost / brake</span></p>
           <p>Drag / arrows <span>Steer freely</span></p>
           <p>L / Esc <span>Target lock / exit</span></p>
+          <div class="rim-tip">Close to the horizon, Lock follows the rim. Use W to approach and S to back away.</div>
         </div>
       </div>
     </details>
@@ -108,6 +110,7 @@
       <span><kbd>R F</kbd> Lift</span>
       <span><kbd>Shift</kbd> Boost</span>
       <span><kbd>X</kbd> Brake</span>
+      <span><kbd>L</kbd> Lock</span>
       <span>Drag to steer</span>
     </div>
     <div class="flight-only" id="touch-pilot">

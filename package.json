@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "pretest": "tsc --ignoreConfig --target es2023 --module esnext --strict --skipLibCheck --outDir tests/build.local tests/flight.ts tests/sound.ts",
-    "test": "node --test tests/build.local/tests/flight.js tests/build.local/tests/sound.js",
+    "pretest": "tsc --ignoreConfig --target es2023 --module esnext --strict --skipLibCheck --outDir tests/build.local tests/flight.ts tests/sound.ts tests/orbits.ts",
+    "test": "node --test tests/build.local/tests/flight.js tests/build.local/tests/sound.js tests/build.local/tests/orbits.js",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

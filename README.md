@@ -19,8 +19,9 @@ either slider to zero to isolate the other. Headphones bring out the
 passing jets and the stereo reflections inside the ship.
 
 Choose **Fly** (or press **C**) to enter the spacecraft at the current
-viewpoint. Try flying sideways with **A/D** while looking at the black hole,
-then drag to break target lock and explore the sky. Press **L** to turn back.
+viewpoint. Hold **W** to approach the horizon. As the shadow outgrows
+the windshield, the view tilts toward its rim. Orbit with **A/D** or
+back away with **S**. Drag to look around; **L** restores tracking.
 See [flight controls](#flight-controls) for the full mapping.
 
 To isolate the bent starlight, switch off **Accretion disk** and
@@ -59,6 +60,17 @@ To isolate the bent starlight, switch off **Accretion disk** and
   with spiral, barred, edge-on or elliptical profiles. Each galaxy accepts
   an optional [galaxy texture](public/galaxies/README.md). This is an
   illustrative sky, not a catalogue of real objects at measured positions.
+- **Orbiting bodies** outside the luminous disk: a fractured lava world,
+  a banded giant with translucent rings, a blue-white stellar companion,
+  and three inclined lanes of irregular debris. The giant orbits at
+  36 `Rs`, with a radius of 0.225 `Rs` and rings extending to 0.466 `Rs`.
+  These are fixed world sizes, not screen-space markers. The planets and companion
+  intersect finite segments of the bent ray. Watch for a second, stretched
+  image as a body passes behind the black hole.
+- **Reflected disk light** varies with distance, orbital inclination,
+  surface slope, and the changing emission of the gas. The giant and its
+  rings shadow each other. Pause and toggle **Accretion disk** to isolate
+  the contribution of the companion star and the lava world's glowing cracks.
 
 ### Sound
 
@@ -80,6 +92,10 @@ the score playing. Muting or hiding the tab suspends the mix; playback
 continues from there on return.
 
 ### Pipeline
+- When disk and orbiting bodies are enabled, a 64×6 HDR texture caches
+  incident light at each new simulation time. This is illumination data,
+  not a second rendering of the visible disk. The camera and 4K capture
+  share the same lighting.
 - HDR scene rendered to an `RGBA16F` floating-point FBO.
 - 5-mip **bright-pass downsample** chain (Call-of-Duty Advanced Warfare
   bloom) into shrinking float render targets.
@@ -91,7 +107,7 @@ continues from there on return.
   white.
 - FPS / frame-time counter (top-right).
 - **Feature toggle panel** (top-left) for Bloom, Accretion disk, Photon
-  ring, Relativistic jets, and Nebulae / galaxies, plus a live **25–150%
+  ring, Relativistic jets, Orbiting bodies, and Nebulae / galaxies, plus a live **25–150%
   render-scale slider** for balancing image quality and GPU performance.
   **Adaptive resolution** is optional: it treats the slider as a ceiling
   and adjusts the internal resolution based on recent frame times.
@@ -108,7 +124,7 @@ continues from there on return.
 ```bash
 npm install
 npm run dev      # Vite dev server with HMR (shaders hot-reload via ?raw)
-npm test         # flight, boundary, sound field and music loop checks
+npm test         # flight, boundary, orbital phase, sound field and loop checks
 npm run build    # production build to dist/
 npm run preview  # serve the built bundle
 npx tsc --noEmit # typecheck
@@ -116,6 +132,10 @@ npx tsc --noEmit # typecheck
 
 GPU requirement: WebGL2 + `EXT_color_buffer_float` (essentially every
 modern browser/GPU).
+
+For GPU lighting checks, run `npm run dev` and open
+`/BlackHoleSimulation/tests/lighting.html` on that server. This runs the
+actual WebGL2 light shader, independent of the Node tests.
 
 ## Controls
 
@@ -158,7 +178,12 @@ black hole. Range is measured from its centre in Schwarzschild radii
 reduced scene resolution and appears in 4K captures without the controls.
 
 The ship uses **assisted kinematics**, not free-fall dynamics. It gradually
-brakes when you release thrust and stays between 4.2 and 96 `Rs`.
+brakes when you release thrust and stays between 1.08 and 96 `Rs`.
+In **RIM LOCK** the view follows the edge of the shadow while thrust stays
+radial. The amber marker on the navigation dial points toward the centre.
+Looking directly into the shadow in free flight can fill the window with
+black; re-engage Lock or Cruise to bring the rim back. **NEAR LIMIT** is
+an artificial guard above the horizon, not a stable unpowered orbit.
 Turning changes the actual rays traced into the scene; the instrument
 panel and [cockpit art](docs/cockpit-art.md) are composited locally.
 
@@ -180,13 +205,19 @@ src/
     program.ts                  # shader compile/link with annotated errors
     quad.ts                     # fullscreen-triangle VAO
     fbo.ts                      # HDR float render targets
+    diskLight.ts                # shared emitter setup and light cache
   scene/
     camera.ts                   # orbit camera + basis vectors
     flight.ts                   # assisted spacecraft motion + local camera frame
+    orbits.ts                   # analytic orbital positions at simulation time
     pilot.ts                    # keyboard and multi-touch input
   shaders/
     fullscreen.vert             # passthrough vertex shader (clip space)
     blackhole.frag              # the heart: geodesic raymarcher + disk + jets + sky
+    bodies.frag                 # finite-distance bodies, rings and debris
+    disk.frag                   # rotating plasma and direction-dependent emission
+    irradiance.frag             # light arriving at the planets and debris belt
+    belt.frag                   # common orbital frame for rocks and lighting
     bloom_downsample.frag       # CoD-AW 13-tap downsample with bright-pass
     bloom_upsample.frag         # 3×3 tent-filter additive upsample
     composite.frag              # HDR + bloom -> Reinhard -> sRGB
@@ -210,6 +241,16 @@ trigger TypeScript rebuilds.
   reproduce the observed look.
 - Background galaxies/stars are at **infinity** (sampled by the bent
   ray's escape direction); they do not gravitationally lens *each other*.
+- Orbiting objects have illustrative radii and circular paths with angular
+  rates proportional to radius to the power −3/2. No mutual gravity, tidal
+  disruption, collision physics or light travel delay is simulated. The
+  small debris uses local and outgoing ray tangents outside the disk.
+- Reflected light samples 64 patches of the disk per planet, using its
+  apparent area, thermal colour, Doppler shift, and inverse-square falloff.
+  Incoming light uses straight paths with a central occlusion mask and a
+  small edge-on contribution for the corona. This is not a second geodesic
+  solve or a calibrated radiative transfer model. Rocks interpolate nearby
+  probes along the belt. The camera rays still follow the Schwarzschild solver.
 
 ## License
 
