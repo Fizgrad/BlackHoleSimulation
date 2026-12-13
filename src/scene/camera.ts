@@ -4,16 +4,31 @@ export interface OrbitCamera {
   pitch: number;   // radians, clamped (-pi/2, pi/2)
   distance: number;
   fovY: number;    // radians
+  roll: number;
 }
 
 export function createOrbitCamera(): OrbitCamera {
   return {
     target: [0, 0, 0],
     yaw: 0.5,
-    pitch: 0.1,
-    distance: 30,
-    fovY: (60 * Math.PI) / 180,
+    pitch: 0.062,
+    distance: 19.5,
+    fovY: (47 * Math.PI) / 180,
+    roll: -0.155,
   };
+}
+
+// Orbit from the user's framing. The vertical arc and dolly have zero
+// velocity at the start and end, with a smaller excursion near the poles.
+export function advanceOrbit(cam: OrbitCamera, start: OrbitCamera, seconds: number): void {
+  const arc = 0.5 - 0.5 * Math.cos(seconds * 0.19);
+  const side = start.pitch < 0 ? -1 : 1;
+  const room = Math.PI * 0.49 - Math.abs(start.pitch);
+  const yawTime = seconds - 0.7 * (1 - Math.exp(-seconds / 0.7));
+  cam.yaw = start.yaw + 0.045 * yawTime;
+  cam.pitch = start.pitch + side * Math.min(0.22, room * 0.6) * arc;
+  cam.distance = start.distance + Math.min(start.distance * 0.32, 80 - start.distance) * arc;
+  cam.roll = start.roll + 0.095 * arc;
 }
 
 export interface CameraBasis {
@@ -59,11 +74,13 @@ export function computeCameraBasis(cam: OrbitCamera): CameraBasis {
   const uy = rz * forward[0] - rx * forward[2];
   const uz = rx * forward[1] - ry * forward[0];
 
+  const c = Math.cos(cam.roll);
+  const s = Math.sin(cam.roll);
   return {
     pos,
     forward,
-    right: [rx, ry, rz],
-    up: [ux, uy, uz],
+    right: [c * rx + s * ux, c * ry + s * uy, c * rz + s * uz],
+    up: [c * ux - s * rx, c * uy - s * ry, c * uz - s * rz],
     fovTan: Math.tan(cam.fovY * 0.5),
   };
 }

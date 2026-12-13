@@ -11,7 +11,7 @@ out vec4 fragColor;
 
 uniform sampler2D u_src;
 uniform vec2 u_srcTexel;   // 1/srcSize in uv units
-uniform float u_threshold; // optional bright-pass threshold (>=0 disables)
+uniform float u_threshold; // negative disables bright-pass
 
 vec3 tap(vec2 uv) {
   return texture(u_src, uv).rgb;

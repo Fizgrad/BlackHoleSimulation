@@ -1,7 +1,9 @@
 # Galaxy Textures
 
-Place real galaxy PNG images in this directory. The code auto-loads them
-and renders them on the sky sphere using tangent-plane projection.
+All seven galaxies render procedurally by default. To replace one or more,
+place the corresponding PNG images in this directory before starting Vite
+or building. The renderer uses the procedural version for any missing or
+unreadable image.
 
 ## Suggested images (all public domain from NASA/ESA Hubble)
 
@@ -18,7 +20,7 @@ Download from https://esahubble.org/images/ or https://www.nasa.gov/
 | ngc4565.png     | NGC 4565   | Edge-on spiral | "Hubble NGC 4565 Needle Galaxy"|
 
 ## Format
-- PNG or JPG
+- PNG, with the exact filenames above
 - Any resolution (auto-resized to 256x256)
 - Square crop works best
 - Black background is fine (auto-treated as transparent)

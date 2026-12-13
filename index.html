@@ -3,136 +3,100 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Black Hole</title>
-    <style>
-      html, body {
-        margin: 0;
-        padding: 0;
-        background: #000;
-        overflow: hidden;
-        height: 100%;
-        width: 100%;
-        font-family: -apple-system, system-ui, sans-serif;
-        color: #ccc;
-      }
-      canvas {
-        display: block;
-        width: 100vw;
-        height: 100vh;
-      }
-      #hud {
-        position: fixed;
-        bottom: 8px;
-        left: 8px;
-        font-size: 12px;
-        opacity: 0.6;
-        pointer-events: none;
-        text-shadow: 0 0 4px #000;
-      }
-      #controls {
-        position: fixed;
-        top: 8px;
-        left: 8px;
-        min-width: 160px;
-        padding: 10px 12px;
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        border-radius: 8px;
-        background: rgba(0, 0, 0, 0.38);
-        backdrop-filter: blur(8px);
-        color: rgba(255, 255, 255, 0.84);
-        font-size: 12px;
-        line-height: 1.5;
-        user-select: none;
-      }
-      #controls .title {
-        margin-bottom: 6px;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-        color: rgba(255, 255, 255, 0.95);
-      }
-      #controls label {
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        cursor: pointer;
-        white-space: nowrap;
-      }
-      #controls .range-label {
-        justify-content: space-between;
-        margin-top: 7px;
-      }
-      #controls input {
-        margin: 0;
-        accent-color: #9ecbff;
-      }
-      #controls input[type="range"] {
-        display: block;
-        width: 100%;
-        margin-top: 2px;
-        cursor: ew-resize;
-      }
-      #render-scale-value {
-        margin-left: 12px;
-        color: rgba(158, 203, 255, 0.95);
-        font-variant-numeric: tabular-nums;
-      }
-      #controls button {
-        margin-top: 8px;
-        padding: 4px 10px;
-        border: 1px solid rgba(255, 255, 255, 0.25);
-        border-radius: 4px;
-        background: rgba(158, 203, 255, 0.15);
-        color: rgba(255, 255, 255, 0.9);
-        font-size: 11px;
-        cursor: pointer;
-        width: 100%;
-      }
-      #controls button:hover {
-        background: rgba(158, 203, 255, 0.28);
-      }
-      #controls button:disabled {
-        opacity: 0.4;
-        cursor: wait;
-      }
-      #fps {
-        position: fixed;
-        top: 8px;
-        right: 8px;
-        font-size: 12px;
-        font-variant-numeric: tabular-nums;
-        opacity: 0.7;
-        pointer-events: none;
-        text-shadow: 0 0 4px #000;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      }
-    </style>
+    <title>Schwarzschild · Black Hole Simulation</title>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas id="gl"></canvas>
-    <div id="controls">
-      <div class="title">Black Hole Controls</div>
-      <label><input id="toggle-bloom" type="checkbox" checked /> Bloom</label>
-      <label><input id="toggle-disk" type="checkbox" checked /> Accretion disk</label>
-      <label><input id="toggle-photon-ring" type="checkbox" checked /> Photon ring</label>
-      <label><input id="toggle-jets" type="checkbox" checked /> Relativistic jets</label>
-      <label><input id="toggle-nebulae" type="checkbox" checked /> Nebulae / galaxies</label>
-      <label class="range-label" for="render-scale">
-        <span>Render scale</span>
-        <output id="render-scale-value" for="render-scale">100%</output>
-      </label>
-      <input
-        id="render-scale"
-        type="range"
-        min="25"
-        max="150"
-        step="5"
-        value="100"
-        aria-label="Render scale"
-      />
-      <button id="capture-4k">Capture 4K PNG</button>
+    <canvas id="gl" aria-label="Interactive Schwarzschild black hole"></canvas>
+    <details id="controls">
+      <summary>
+        <svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+        Controls
+        <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="settings">
+        <label><input id="toggle-bloom" type="checkbox" checked /> Bloom</label>
+        <label><input id="toggle-disk" type="checkbox" checked /> Accretion disk</label>
+        <label><input id="toggle-photon-ring" type="checkbox" checked /> Photon ring</label>
+        <label><input id="toggle-jets" type="checkbox" checked /> Relativistic jets</label>
+        <label><input id="toggle-nebulae" type="checkbox" checked /> Nebulae / galaxies</label>
+        <label class="auto-label"><input id="auto-scale" type="checkbox" /> Adaptive resolution</label>
+        <label class="range-label" for="render-scale">
+          <span id="scale-label">Render scale</span>
+          <output id="render-scale-value" for="render-scale">100%</output>
+        </label>
+        <input
+          id="render-scale"
+          type="range"
+          min="25"
+          max="150"
+          step="5"
+          value="100"
+          aria-labelledby="scale-label"
+        />
+        <div class="flight-only instructions">
+          <strong>Flight controls</strong>
+          <p>W / S <span>Forward / reverse</span></p>
+          <p>A / D <span>Fly left / right</span></p>
+          <p>R / F <span>Rise / descend</span></p>
+          <p>Q / E <span>Roll</span></p>
+          <p>Shift / X <span>Boost / brake</span></p>
+          <p>Drag / arrows <span>Steer freely</span></p>
+          <p>L / Esc <span>Target lock / exit</span></p>
+        </div>
+      </div>
+    </details>
+    <div class="performance">
+      <span id="fps">— fps</span>
+      <button id="fullscreen" aria-label="Toggle fullscreen" title="Toggle fullscreen">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>
+      </button>
     </div>
-    <div id="hud">drag: orbit · wheel: zoom</div>
-    <div id="fps">— fps</div>
+    <div class="caption">
+      <div>Black hole</div>
+      <h1>Schwarzschild</h1>
+    </div>
+    <div class="transport" role="group" aria-label="Playback and camera">
+      <button id="playback" aria-label="Pause" title="Pause (Space)">
+        <svg viewBox="0 0 24 24"><path class="pause" d="M8 5v14m8-14v14"/><path class="play" d="M7 4l13 8-13 8Z"/></svg>
+      </button>
+      <button id="orbit" aria-pressed="false" title="Automatic orbit">
+        <svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-32 12 12)"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>
+        <span>Auto orbit</span>
+      </button>
+      <button id="flight" aria-pressed="false" title="Enter cockpit (C)">
+        <svg viewBox="0 0 24 24"><path d="m12 2 9 19-9-4-9 4Z M12 17v-6"/></svg>
+        <span>Fly</span>
+      </button>
+      <button id="lock" class="flight-only" aria-pressed="true" title="Track black hole (L)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+        <span>Lock</span>
+      </button>
+      <button id="reset" aria-label="Reset camera" title="Reset camera">
+        <svg viewBox="0 0 24 24"><path d="M4 10a8.2 8.2 0 1 1 1.4 7M4 4v6h6"/></svg>
+      </button>
+      <button id="capture-4k" title="Capture 4K PNG">
+        <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span>4K PNG</span>
+      </button>
+    </div>
+    <div id="hud">Drag to orbit <span>·</span> Scroll to zoom</div>
+    <div class="flight-only" id="guide">
+      <span><kbd>W S</kbd> Thrust</span>
+      <span><kbd>A D</kbd> Orbit</span>
+      <span><kbd>R F</kbd> Lift</span>
+      <span><kbd>Shift</kbd> Boost</span>
+      <span><kbd>X</kbd> Brake</span>
+      <span>Drag to steer</span>
+    </div>
+    <div class="flight-only" id="touch-pilot">
+      <div id="stick" role="group" aria-label="Drag to thrust and strafe"><div></div></div>
+      <div id="lift">
+        <button data-hold="KeyR" aria-label="Rise"><svg viewBox="0 0 24 24"><path d="m5 13 7-7 7 7M12 6v13"/></svg></button>
+        <button data-hold="KeyX" aria-label="Brake"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12"/></svg></button>
+        <button data-hold="KeyF" aria-label="Descend"><svg viewBox="0 0 24 24"><path d="m5 11 7 7 7-7M12 18V5"/></svg></button>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

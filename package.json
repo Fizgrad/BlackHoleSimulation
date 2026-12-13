@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "pretest": "tsc --ignoreConfig --target es2023 --module esnext --strict --skipLibCheck --outDir tests/build.local tests/flight.ts",
+    "test": "node tests/build.local/tests/flight.js",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

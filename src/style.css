@@ -1,0 +1,242 @@
+:root {
+  color-scheme: dark;
+  --gold: #ffcb94;
+  --muted: #b4b4bd;
+  --line: 1px solid #ffffff29;
+  --inset: clamp(16px, 2.7vw, 48px);
+  font: 13px/1.4 system-ui, sans-serif;
+  color: #f5f3ef;
+  background: #010204;
+}
+body { margin: 0; overflow: hidden; user-select: none; }
+canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+#controls, .transport, .performance, .caption, #hud {
+  position: fixed;
+  transition: opacity .35s;
+}
+:fullscreen.idle body > :is(#controls, .transport, .performance, .caption, #hud) {
+  opacity: 0;
+  pointer-events: none;
+}
+:fullscreen.idle canvas { cursor: none; }
+#controls, .performance { top: var(--inset); }
+#controls, .caption { left: var(--inset); }
+.performance, #hud { right: var(--inset); }
+.transport, #hud, .caption { bottom: var(--inset); }
+#controls, .transport, #fullscreen {
+  border: var(--line);
+  border-radius: 24px;
+  background: rgba(13, 15, 20, 0.68);
+  backdrop-filter: blur(20px);
+}
+#controls[open] { z-index: 2; border-radius: 18px; background: rgba(10,12,18,.9); }
+summary, button, .transport, .performance, label { display: flex; align-items: center; }
+button, summary {
+  touch-action: manipulation;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  height: 42px;
+  min-width: 42px;
+  padding: 0 13px;
+  gap: 9px;
+  cursor: pointer;
+  justify-content: center;
+  white-space: nowrap;
+  border-radius: 22px;
+  transition: background .2s, color .2s;
+}
+button svg { pointer-events: none; }
+button:hover, summary:hover { background: #ffffff11; }
+button:disabled { opacity: .6; cursor: progress; }
+button[aria-pressed="true"], summary svg:first-child, #capture-4k svg, #flight svg { color: var(--gold); }
+summary { padding: 0 16px; }
+summary::-webkit-details-marker { display: none; }
+.chevron { margin-left: 5px; width: 14px; }
+[open] .chevron { margin-left: auto; transform: rotate(180deg); }
+.settings { padding: 6px 18px 18px; max-height: calc(100dvh - 144px); overflow-y: auto; }
+label { gap: 12px; justify-content: space-between; height: 36px; cursor: pointer; }
+input { margin: 0; cursor: pointer; accent-color: var(--gold); }
+input[type="checkbox"] {
+  appearance: none;
+  order: 1;
+  width: 31px;
+  height: 17px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #42434a;
+}
+input[type="checkbox"]::after {
+  content: "";
+  display: block;
+  background: #dddee2;
+  border-radius: 50%;
+  width: 11px;
+  height: 11px;
+  transition: transform .18s;
+}
+input:checked { background: var(--gold); }
+input:checked::after { background: #261807; transform: translateX(14px); }
+.auto-label { border-top: var(--line); padding-top: 8px; margin-top: 10px; }
+output { color: var(--gold); font-size: 12px; font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; display: block; }
+.performance { gap: 18px; }
+#fps { font: 11px ui-monospace, monospace; color: var(--muted); }
+#fullscreen { padding: 0; }
+.caption, #hud, #fps { pointer-events: none; text-shadow: 0 1px 6px #000; }
+.caption div {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: .26em;
+}
+h1 { font: 400 clamp(26px, 2.4vw, 42px)/1.12 Georgia, serif; margin: 5px 0 0; }
+.transport { left: 50%; transform: translateX(-50%); padding: 3px; }
+#playback { background: #f4e5d3; color: #15100e; padding: 0; }
+.pause { stroke-width: 3.2; }
+.play { fill: currentColor; }
+#playback[aria-label="Pause"] .play, #playback[aria-label="Play"] .pause { display: none; }
+#capture-4k::before { content: ""; height: 18px; border-left: var(--line); margin-right: 8px; }
+#capture-4k span { min-width: 4.1em; }
+#hud { font-size: 12px; line-height: 48px; color: var(--muted); }
+#hud span { margin: 0 7px; }
+body:not(.flying) .flight-only, .flying :is(.caption, #hud), #touch-pilot { display: none; }
+.flying #controls, .flying .performance { top: max(7dvh, 20px); }
+.flying .transport { top: max(7dvh, 20px); bottom: auto; }
+.flying canvas { cursor: crosshair; }
+.instructions { border-top: var(--line); margin-top: 16px; padding-top: 12px; color: var(--gold); }
+.instructions p { display: flex; justify-content: space-between; margin: 6px 0 0; gap: 24px; }
+.instructions p span { color: #ddd; }
+#guide {
+  position: fixed;
+  bottom: 23.4%;
+  padding: 5px 10px;
+  background: #04080fc9;
+  border-radius: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  pointer-events: none;
+  text-shadow: 0 1px 6px #000;
+  animation: guide 9s both;
+}
+#guide span { margin: 0 8px; }
+kbd { color: #a7efff; }
+@keyframes guide {
+  0%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+:fullscreen.idle #guide { display: none; }
+@media (max-width: 990px) {
+  #hud { display: none; }
+  .caption { bottom: calc(var(--inset) + 72px); width: 100%; left: 0; text-align: center; }
+  .flying #fps { display: none; }
+}
+@media (max-width: 820px) {
+  .flying #capture-4k span, .flying #capture-4k::before { display: none; }
+  .flying .transport button { padding: 0 8px; }
+  .flying .transport { left: auto; right: calc(var(--inset) + 52px); transform: none; }
+}
+@media (max-width: 650px) {
+  #guide, .flying #lock span, .flying #orbit span { display: none; }
+  .flying .transport { top: max(14dvh, 7dvh + 52px); right: 50%; transform: translateX(50%); }
+  .flying .settings { width: min(238px, 70vw); max-height: 58dvh; }
+}
+@media (max-width: 520px) {
+  #fps { font-size: 10px; }
+  #controls[open] + .performance #fps { visibility: hidden; }
+  .performance { gap: 10px; }
+  .transport button { padding: 0 9px; }
+}
+@media (max-width: 465px) {
+  #capture-4k span, #capture-4k::before { display: none; }
+}
+@media (max-width: 350px) {
+  #fps { display: none; }
+  #orbit span { display: none; }
+}
+@media (max-height: 520px) {
+  .caption, #hud { display: none; }
+  .settings { max-height: calc(100dvh - 170px); }
+  label { height: 32px; }
+}
+@media (max-height: 520px) and (min-width: 540px) {
+  #controls[open] + .performance #fps { visibility: hidden; }
+  .settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+    width: min(400px, 100vw - 150px);
+    max-height: calc(100dvh - 157px);
+    padding-top: 0;
+    font-size: 12px;
+  }
+  .auto-label { border: 0; padding: 0; margin: 0; }
+  .range-label, input[type="range"] { grid-column: 1 / -1; }
+  .instructions { grid-column: 1 / -1; }
+}
+@media (any-pointer: coarse), (max-width: 650px) {
+  #guide { display: none; }
+  .flying #touch-pilot {
+    position: fixed;
+    inset: auto var(--inset) 4dvh;
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    pointer-events: none;
+  }
+  #stick, #lift button {
+    pointer-events: auto;
+    touch-action: none;
+    border: 1px solid #d5efff66;
+    background: #0d192787;
+    color: #dcf5ff;
+    border-radius: 50%;
+  }
+  #stick {
+    width: clamp(92px, 14vw, 126px);
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+  }
+  #stick div {
+    width: 36%;
+    aspect-ratio: 1;
+    background: #d4f5ff7a;
+    border: 1px solid #d4f5ffaa;
+    border-radius: 50%;
+  }
+  #lift { display: flex; flex-direction: column; gap: 5px; }
+  #lift button { padding: 0; width: 42px; }
+  #lift button:active { background: #ffe1bd58; }
+}
+@media (max-aspect-ratio: 1) {
+  .flying #touch-pilot { bottom: 15dvh; }
+}
+@media (max-height: 520px) {
+  .flying #controls, .flying .transport, .flying .performance { top: max(12px, env(safe-area-inset-top)); }
+  .flying .transport { right: 50%; transform: translateX(50%); left: auto; }
+  .flying #controls:not([open]) summary { width: 42px; padding: 0; font-size: 0; gap: 0; }
+  .flying #controls:not([open]) .chevron { display: none; }
+  .flying #fps, #guide { display: none; }
+  #lift { flex-direction: row; }
+}
+@media (max-height: 520px) and (max-width: 430px) {
+  .flying .transport { top: 66px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
