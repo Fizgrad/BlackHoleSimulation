@@ -13,6 +13,11 @@ For a hands-off view, switch on **Auto orbit** and enter fullscreen. With
 the settings closed, the overlay fades away after a short idle period.
 Move the pointer or tap to bring it back.
 
+Select **Sound** (or press **M**) to hear *Aphelion*, an original 2:24
+ambient loop. Open **Controls** to balance the music and effects, or set
+either slider to zero to isolate the other. Headphones bring out the
+passing jets and the stereo reflections inside the ship.
+
 Choose **Fly** (or press **C**) to enter the spacecraft at the current
 viewpoint. Try flying sideways with **A/D** while looking at the black hole,
 then drag to break target lock and explore the sky. Press **L** to turn back.
@@ -55,6 +60,25 @@ To isolate the bent starlight, switch off **Accretion disk** and
   an optional [galaxy texture](public/galaxies/README.md). This is an
   illustrative sky, not a catalogue of real objects at measured positions.
 
+### Sound
+
+*Aphelion* layers a low D pedal, drifting strings, wordless synthetic
+voices and sparse glass notes. Its reverb tails wrap across the seam.
+The bundled stereo MP3 has a second of matching audio on each end;
+Web Audio blends the last half-second into the lead-in and loops the
+interior on the audio clock, independently of frame rate.
+
+The remaining sounds are synthesized live. The low resonance deepens as
+you approach the black hole, while the disk and jets have distinct sounds
+that follow their position and visibility. Cabin pressure, engine load,
+boost, braking, lock and cruise cues respond to the pilot. These are
+cinematic interpretations, not recordings or sound propagation in vacuum.
+
+The page starts silent and only loads music when requested. It remembers
+the two levels locally. Pausing the simulation fades effects but leaves
+the score playing. Muting or hiding the tab suspends the mix; playback
+continues from there on return.
+
 ### Pipeline
 - HDR scene rendered to an `RGBA16F` floating-point FBO.
 - 5-mip **bright-pass downsample** chain (Call-of-Duty Advanced Warfare
@@ -84,7 +108,7 @@ To isolate the bent starlight, switch off **Accretion disk** and
 ```bash
 npm install
 npm run dev      # Vite dev server with HMR (shaders hot-reload via ?raw)
-npm test         # deterministic flight, control and boundary checks
+npm test         # flight, boundary, sound field and music loop checks
 npm run build    # production build to dist/
 npm run preview  # serve the built bundle
 npx tsc --noEmit # typecheck
@@ -100,6 +124,8 @@ modern browser/GPU).
 | Drag | Orbit camera around the black hole |
 | Wheel or pinch | Zoom in/out |
 | Space or playback button | Freeze or resume time; camera controls still work |
+| Sound / M | Toggle music and spatial effects |
+| Controls → Music / Sound effects | Adjust and save each level independently |
 | Auto orbit | Orbit from the current framing, rising and pulling back over a ~33 s arc |
 | Reset camera | Return to the initial framing |
 | Fullscreen | Hide idle controls, where supported |
@@ -142,6 +168,12 @@ panel and [cockpit art](docs/cockpit-art.md) are composited locally.
 src/
   main.ts                       # canvas + GL context + render loop + bloom
   style.css                     # responsive overlay controls
+  assets/aphelion.mp3           # original stereo score with loop guards
+  audio/
+    sound.ts                    # lazy loading, mixer and tab lifecycle
+    score.ts                    # sample-aligned music loop
+    scene.ts                    # camera and ship to sound parameters
+    effects.ts                  # spatial ambience, engine and cockpit cues
   gl/
     cockpit.ts                  # cabin texture and live navigation display
     noise.ts                    # seeded 3D lattice for procedural materials

@@ -34,6 +34,18 @@
           value="100"
           aria-labelledby="scale-label"
         />
+        <div class="mixer">
+          <label class="range-label" for="music-volume">
+            <span>Music · Aphelion</span>
+            <output id="music-level" for="music-volume">60%</output>
+          </label>
+          <input type="range" id="music-volume" min="0" max="100" value="60" />
+          <label class="range-label" for="effects-volume">
+            <span>Sound effects</span>
+            <output id="effects-level" for="effects-volume">65%</output>
+          </label>
+          <input type="range" id="effects-volume" min="0" max="100" value="65" />
+        </div>
         <div class="flight-only instructions">
           <strong>Flight controls</strong>
           <p>W / S <span>Forward / reverse</span></p>
@@ -48,10 +60,19 @@
     </details>
     <div class="performance">
       <span id="fps">— fps</span>
+      <button id="sound" aria-pressed="false" aria-label="Sound" aria-keyshortcuts="M" title="Enable sound (M)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+          <path class="quiet" d="m16 10 5 5m0-5-5 5"/>
+          <path class="waves" d="M16 9a4.2 4.2 0 0 1 0 6m3-9a8.5 8.5 0 0 1 0 12"/>
+        </svg>
+        <span>Sound</span>
+      </button>
       <button id="fullscreen" aria-label="Toggle fullscreen" title="Toggle fullscreen">
         <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>
       </button>
     </div>
+    <div id="sound-status" role="status"></div>
     <div class="caption">
       <div>Black hole</div>
       <h1>Schwarzschild</h1>

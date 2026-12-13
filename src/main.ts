@@ -16,6 +16,7 @@ import { advanceOrbit, createOrbitCamera, computeCameraBasis } from './scene/cam
 import { advanceFlight, cockpitView, launch, setLock, steer, type Flight } from './scene/flight';
 import { createPilot } from './scene/pilot';
 import { createCockpit } from './gl/cockpit';
+import { createSound } from './audio/sound';
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement | null;
 if (!canvas) throw new Error('canvas#gl not found');
@@ -94,6 +95,7 @@ const cam = createOrbitCamera();
 let needsRender = true;
 const cockpit = createCockpit(gl, () => { needsRender = true; });
 const pilot = createPilot();
+const sound = createSound();
 let ship: Flight | null = null;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let boarding = 1;
@@ -394,6 +396,7 @@ canvas.addEventListener('wheel', (e) => {
 
 playback.addEventListener('click', () => {
   paused = !paused;
+  sound.pause(paused);
   pilot.reset();
   if (ship) needsRender = true; // update the on-board pause indicator
   if (paused) {
@@ -411,6 +414,7 @@ window.addEventListener('keydown', (e) => {
     else if (ship) toggleCockpit();
     return;
   }
+  if (e.code === 'KeyM' && !e.repeat) sound.toggle();
   if (controls.open && e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyC' && !e.repeat) toggleCockpit();
   if (ship && e.code === 'KeyL' && !e.repeat) lockBtn.click();
@@ -495,6 +499,7 @@ function updateCamera(dt: number): void {
     const input = pilot.read();
     const count = Math.max(1, Math.ceil(dt * 90));
     for (let i = 0; i < count; i++) advanceFlight(ship, input, dt / count, physics.rs);
+    sound.update(cam, physics, features, false, ship, input);
     showFlightStatus();
     return;
   }
@@ -502,6 +507,7 @@ function updateCamera(dt: number): void {
     orbitTime += dt;
     advanceOrbit(target, orbitStart, orbitTime);
   }
+  sound.update(cam, physics, features, !!orbitStart, null);
   const delta = Math.max(
     Math.abs(target.yaw - cam.yaw), Math.abs(target.pitch - cam.pitch),
     Math.abs(target.distance - cam.distance), Math.abs(target.roll - cam.roll),
