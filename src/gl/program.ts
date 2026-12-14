@@ -16,12 +16,6 @@ function compileShader(gl: WebGL2RenderingContext, type: number, source: string)
   if (!sh) throw new Error('createShader failed');
   gl.shaderSource(sh, source);
   gl.compileShader(sh);
-  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(sh) ?? '<no log>';
-    gl.deleteShader(sh);
-    const kind = type === gl.VERTEX_SHADER ? 'vertex' : 'fragment';
-    throw new Error(`Shader compile error (${kind}):\n${log}\n\nSource:\n${annotate(source)}`);
-  }
   return sh;
 }
 
@@ -32,11 +26,12 @@ function annotate(src: string): string {
     .join('\n');
 }
 
-export function createProgram(
+export async function createProgram(
   gl: WebGL2RenderingContext,
   vertSrc: string,
   fragSrc: string,
-): WebGLProgram {
+): Promise<WebGLProgram> {
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const vs = compileShader(gl, gl.VERTEX_SHADER, vertSrc);
   const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
   const prog = gl.createProgram();
@@ -44,10 +39,20 @@ export function createProgram(
   gl.attachShader(prog, vs);
   gl.attachShader(prog, fs);
   gl.linkProgram(prog);
+  // Asking for compile status immediately would force a synchronous wait.
+  while (parallel && !gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {
+    if (gl.isContextLost()) throw Error('WebGL context lost during startup');
+    await new Promise(requestAnimationFrame);
+  }
   gl.deleteShader(vs);
   gl.deleteShader(fs);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    const log = gl.getProgramInfoLog(prog) ?? '<no log>';
+    let log = gl.getProgramInfoLog(prog) ?? '<no log>';
+    for (const shader of [vs, fs]) {
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        log += '\n' + gl.getShaderInfoLog(shader) + '\n' + annotate(gl.getShaderSource(shader) ?? '');
+      }
+    }
     gl.deleteProgram(prog);
     throw new Error(`Program link error:\n${log}`);
   }

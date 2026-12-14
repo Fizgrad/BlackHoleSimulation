@@ -9,6 +9,37 @@
   background: #010204;
 }
 body { margin: 0; overflow: hidden; user-select: none; }
+#descent {
+  position: fixed; top: 15%; left: 50%; transform: translateX(-50%);
+  pointer-events: none; padding: 6px 12px; border-radius: 16px;
+  background: #0d0b0bd9; color: var(--gold); white-space: nowrap;
+  font: 11px monospace; letter-spacing: .06em;
+}
+#startup {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+  background: radial-gradient(ellipse at center, #15111a, #030408 65%);
+}
+#startup > div { width: min(310px, 80vw); text-align: center; }
+#startup strong { font-weight: 500; letter-spacing: .38em; }
+.eclipse {
+  width: 90px; height: 90px; margin: 0 auto 44px;
+  border-radius: 50%; background: #030205; border: 1px solid #ffcf93;
+  box-shadow: 0 0 10px #ffb15f99, 0 -5px 36px #ff92485c, inset 0 1px 6px #ff9e5277;
+}
+.eclipse::before {
+  display: block; content: ''; width: 220px; height: 8px;
+  position: relative; left: -65px; top: 42px; transform: rotate(-14deg);
+  background: linear-gradient(transparent, #fc8a3f66, #ffe6ae, #ff9c5755, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 40% 60%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .eclipse { animation: pulse 1.9s ease-in-out infinite alternate; }
+  @keyframes pulse { from { opacity: .58; } to { opacity: 1; } }
+}
+#startup progress { display: block; width: 100%; height: 4px; accent-color: var(--gold); margin: 26px 0 12px; }
+.boot-line { display: flex; justify-content: space-between; font: 12px monospace; color: var(--muted); }
+#retry[hidden] { display: none; }
+#retry { margin: 14px auto; color: var(--gold); }
 canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
 svg {

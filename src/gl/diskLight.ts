@@ -16,8 +16,8 @@ export interface DiskParams {
 const sharedUniforms = ['u_noise', 'u_rs', 'u_diskInner', 'u_diskOuter', 'u_orbitSpeed'] as const;
 
 // The geodesic pass and light atlas share both the emitter and its parameters.
-export function createDiskProgram(gl: WebGL2RenderingContext, source: string, params: DiskParams) {
-  const program = createProgram(gl, vertSrc, source
+export async function createDiskProgram(gl: WebGL2RenderingContext, source: string, params: DiskParams) {
+  const program = await createProgram(gl, vertSrc, source
     .replace('#include "disk.frag"', diskSrc)
     .replace('#include "belt.frag"', beltSrc));
   const u = getUniformLocations(gl, program, sharedUniforms);
@@ -30,8 +30,9 @@ export function createDiskProgram(gl: WebGL2RenderingContext, source: string, pa
   return program;
 }
 
-export function createDiskLight(gl: WebGL2RenderingContext, params: DiskParams) {
-  const program = createDiskProgram(gl, irradianceSrc, params);
+export async function createDiskLight(gl: WebGL2RenderingContext, params: DiskParams) {
+  const program = await createDiskProgram(gl, irradianceSrc, params);
+  gl.useProgram(program);
   const u = getUniformLocations(gl, program, [
     'u_time', 'u_bodies[0]', 'u_tiles', 'u_beltRadius', 'u_reflectedExposure',
   ] as const);

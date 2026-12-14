@@ -3,6 +3,7 @@ import type { CameraBasis } from './camera';
 type Vec = CameraBasis['pos'];
 
 export const INNER_LIMIT = 1.08;
+export const MODEL_END = 0.25;
 export const OUTER_LIMIT = 96;
 
 export interface PilotInput {
@@ -17,6 +18,7 @@ export interface PilotInput {
 }
 
 export interface Flight extends CameraBasis {
+  offLimit: boolean;
   velocity: Vec;
   locked: boolean;
   cruise: boolean;
@@ -38,9 +40,22 @@ export function shadowAngle(distance: number): number {
   return Math.acos(Math.min(1, Math.max(-1, (1 - 1.5 * inv) * Math.sqrt(1 + 3 * inv))));
 }
 
-function rimAngle(distance: number): number {
+// Transition from a static observer to the freely falling optical frame.
+// B is the magnitude of dr/dτ in c units, A² - B² = 1 - Rs/r.
+export function observer(distance: number, offLimit: boolean) {
+  const x = 1 / distance;
+  const t = offLimit ? Math.max(0, Math.min(1, (2.6 - distance) / 1.3)) : 0;
+  const b = t * t * (3 - 2 * t) * Math.sqrt(x);
+  const a = Math.sqrt(Math.max(0, 1 - x + b * b));
+  const critical = (1.5 * x - 1) * Math.sqrt(1 + 3 * x);
+  // Half-angle form stays regular at the horizon.
+  const angle = 2 * Math.atan2(1 + critical, 1.5 * Math.sqrt(3) * x * (a + b));
+  return { a, b, angle };
+}
+
+function rimAngle(distance: number, offLimit: boolean): number {
   // Keep a sliver of sky above the limb as it grows beyond the window.
-  const a = shadowAngle(distance) - 0.245;
+  const a = observer(distance, offLimit).angle - 0.245;
   const tilt = a < 0 ? 0 : a < 0.19 ? a * a / 0.38 : a - 0.095;
   const t = Math.min(1, Math.max(0, (3.9 - distance) / 2.8));
   return tilt + 0.39 * t * t * (3 - 2 * t);
@@ -48,7 +63,7 @@ function rimAngle(distance: number): number {
 
 export function launch(basis: CameraBasis, cruise: boolean): Flight {
   return {
-    ...basis, velocity: [0, 0, 0], locked: true, cruise, limit: null,
+    ...basis, velocity: [0, 0, 0], locked: true, cruise, limit: null, offLimit: false,
     turnX: 0, turnY: 0, bank: 0, thrust: 0, gaze: 0,
   };
 }
@@ -82,7 +97,7 @@ export function setLock(ship: Flight, locked: boolean, rs = 1): void {
   if (locked === ship.locked) return;
   // Change coordinate frames, not the visible direction. In particular,
   // re-acquiring rim lock must not apply a second 140-degree pitch.
-  const next = locked ? rimAngle(Math.hypot(...ship.pos) / rs) : 0;
+  const next = locked ? rimAngle(Math.hypot(...ship.pos) / rs, ship.offLimit) : 0;
   turn(ship, ship.right, ship.gaze - next);
   ship.up = unit(cross(ship.right, ship.forward));
   ship.gaze = next;
@@ -153,8 +168,8 @@ function translate(ship: Flight, dt: number, rs: number): void {
     ship.pos = add(ship.pos, ship.velocity, dt);
   }
   const radius = Math.hypot(...ship.pos);
-  const min = INNER_LIMIT * rs, max = OUTER_LIMIT * rs;
-  ship.limit = radius <= min + 0.002 * rs ? 'inner' : radius >= max - 0.002 * rs ? 'outer' : null;
+  const min = (ship.offLimit ? MODEL_END : INNER_LIMIT) * rs, max = OUTER_LIMIT * rs;
+  ship.limit = radius <= min + 1e-9 * rs ? 'inner' : radius >= max - 0.002 * rs ? 'outer' : null;
   if (radius < min || radius > max) {
     const outward = mul(ship.pos, 1 / radius);
     ship.pos = mul(outward, radius < min ? min : max);
@@ -168,20 +183,38 @@ export function advanceFlight(ship: Flight, input: PilotInput, dt: number, rs: n
   const side = ship.cruise ? 0.52 : strafe;
   const distance = Math.hypot(...ship.pos) / rs;
   const topSpeed = Math.min(6.2, 0.34 * distance) * (boost ? 2.15 : 1);
-  // Slow the last part of an approach, not the retrograde escape or orbit.
+  // Protected approach only. Off Limit allows a continuous crossing.
   const easing = Math.min(1, Math.max(0.055, (distance - 1) / 1.25));
-  const ahead = ship.locked && forward > 0 ? forward * easing : forward;
+  const ahead = ship.locked && forward > 0 && !ship.offLimit ? forward * easing : forward;
   const throttle = brake ? 0 : topSpeed * rs / Math.max(1, Math.hypot(forward, side, lift));
   const desired = add(add(mul(ship.forward, ahead), ship.up, lift), ship.right, side);
   const response = 1 - Math.exp(-(brake ? 16 : 3.6) * dt);
   ship.velocity = add(mul(ship.velocity, 1 - response), desired, throttle * response);
+  // Assisted flight: limit outward thrust in world space (also in free
+  // flight). Near the horizon even boost loses its outward headroom.
+  const radial = unit(ship.pos);
+  const outward = dot(ship.velocity, radial);
+  const ceiling = topSpeed * rs * Math.sqrt(Math.max(0, 1 - 1 / distance));
+  if (outward > ceiling) ship.velocity = add(ship.velocity, radial, ceiling - outward);
+  if (ship.offLimit && distance <= 1) {
+    // Slow playback for observation. Neither brakes nor lateral thrust
+    // can suspend the descent.
+    const fall = -0.055 * rs / Math.sqrt(distance);
+    const inward = Math.max(0, dot(desired, mul(radial, -1)));
+    const rate = fall * (1 + (brake ? 0 : inward * (boost ? 2 : 1)));
+    ship.velocity = add(ship.velocity, radial, rate - dot(ship.velocity, radial));
+  }
   if (Math.hypot(...ship.velocity) < rs * 0.0001) ship.velocity = [0, 0, 0];
   ship.bank += ((brake ? 0 : -side * 0.085) - ship.bank) * response;
   ship.thrust += ((brake ? 0 : forward * (boost ? 1 : 0.45)) - ship.thrust) * response;
   translate(ship, dt, rs);
+  if (ship.offLimit && ship.limit === 'inner') {
+    ship.velocity = [0, 0, 0];
+    ship.cruise = false;
+  }
   aim(ship, input, dt);
   if (ship.locked) {
-    const angle = rimAngle(Math.hypot(...ship.pos) / rs);
+    const angle = rimAngle(Math.hypot(...ship.pos) / rs, ship.offLimit);
     ship.gaze += (angle - ship.gaze) * (1 - Math.exp(-11 * dt));
   }
 }
@@ -199,6 +232,6 @@ export function cockpitView(ship: Flight, rs: number): CameraBasis {
     pos: ship.pos, forward,
     right: add(mul(ship.right, c), up, s),
     up: add(mul(up, c), ship.right, -s),
-    fovTan: 0.286 + 0.36 * near + 0.012 * ship.thrust,
+    fovTan: 0.225 + 0.42 * near + 0.012 * ship.thrust,
   };
 }

@@ -63,7 +63,7 @@ To isolate the bent starlight, switch off **Accretion disk** and
 - **Orbiting bodies** outside the luminous disk: a fractured lava world,
   a banded giant with translucent rings, a blue-white stellar companion,
   and three inclined lanes of irregular debris. The giant orbits at
-  36 `Rs`, with a radius of 0.225 `Rs` and rings extending to 0.466 `Rs`.
+  36 `Rs`, with a radius of 0.09 `Rs` and rings extending to 0.186 `Rs`.
   These are fixed world sizes, not screen-space markers. The planets and companion
   intersect finite segments of the bent ray. Watch for a second, stretched
   image as a body passes behind the black hole.
@@ -178,7 +178,9 @@ black hole. Range is measured from its centre in Schwarzschild radii
 reduced scene resolution and appears in 4K captures without the controls.
 
 The ship uses **assisted kinematics**, not free-fall dynamics. It gradually
-brakes when you release thrust and stays between 1.08 and 96 `Rs`.
+brakes when you release thrust and normally stays between 1.08 and 96 `Rs`.
+Outward speed is capped at the local thrust budget times √(1 − Rs/r),
+including in free flight. This is a control law, not the escape velocity.
 In **RIM LOCK** the view follows the edge of the shadow while thrust stays
 radial. The amber marker on the navigation dial points toward the centre.
 Looking directly into the shadow in free flight can fill the window with
@@ -186,6 +188,21 @@ black; re-engage Lock or Cruise to bring the rim back. **NEAR LIMIT** is
 an artificial guard above the horizon, not a stable unpowered orbit.
 Turning changes the actual rays traced into the scene; the instrument
 panel and [cockpit art](docs/cockpit-art.md) are composited locally.
+
+### Off Limit · experimental
+
+Enter **Fly → Controls → Off Limit**, close Controls and hold **W** with
+Lock on. The view transitions from a static camera at 2.6 Rs to a radial
+infall frame at 1.3 Rs. At and below 1 Rs, reverse and brake cannot stop
+descent. Release W for a slower view, use Space to pause, or Reset / Esc
+to restart outside. The 0.25 Rs cutoff is the model boundary, not a surface.
+
+The [river model](https://arxiv.org/abs/gr-qc/0411060) is a description
+of Schwarzschild GR, not a new theory. The optical frame uses A²−B²=1−Rs/r,
+with A=1 and B=√(Rs/r) in radial free fall. Backward rays can reach the
+outside even when the camera is inside. The assisted trajectory, playback
+rate and brightness are illustrative; the simulation does not model tidal
+damage, a quantum core, or an escape path.
 
 ## Project layout
 

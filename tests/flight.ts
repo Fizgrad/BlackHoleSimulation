@@ -1,7 +1,7 @@
 import { computeCameraBasis, createOrbitCamera } from '../src/scene/camera.js';
 import {
   advanceFlight, cockpitView, dot, INNER_LIMIT, launch, OUTER_LIMIT,
-  setLock, shadowAngle, steer, type PilotInput,
+  MODEL_END, observer, setLock, shadowAngle, steer, type PilotInput,
 } from '../src/scene/flight.js';
 
 const idle: PilotInput = {
@@ -32,7 +32,7 @@ function fly(seconds: number, controls: Partial<PilotInput> = {}): void {
 
 check(INNER_LIMIT > 1 && INNER_LIMIT < 1.2, 'inner guard outside the horizon');
 check(shadowAngle(1.5) === Math.PI / 2 && shadowAngle(1.2) > Math.PI / 2, 'photon sphere');
-check(cockpitView(ship, 1).fovTan < start.fovTan * 0.8, 'boarding magnification');
+check(start.fovTan < 0.32 && cockpitView(ship, 1).fovTan < start.fovTan * 0.8, 'boarding magnification');
 fly(300);
 check(Math.abs(range() - 19.5) < 1e-8 && facing() > 0.999999, 'cruise drift');
 fly(60, { lift: 1, roll: -1 });
@@ -51,7 +51,7 @@ for (const locked of [false, true, false, true]) {
   check(dot(closeView.up, view.up) > 0.999999, 'roll preserved on rim lock change');
 }
 fly(1, { forward: -1 });
-check(range() > 1.25 && ship.limit === null, 'can back away under rim lock');
+check(range() > INNER_LIMIT && range() < 1.25 && ship.limit === null, 'slow escape under rim lock');
 fly(16, { forward: -1, boost: true });
 check(ship.limit === 'outer' && Math.abs(range() - OUTER_LIMIT) < 1e-8, 'outer limit');
 fly(1, { forward: 1 });
@@ -66,4 +66,29 @@ check(range() > before, 'free flight follows heading');
 setLock(ship, true);
 fly(4, { brake: true });
 check(facing() > 0.999999, 'lock from directly behind');
+for (const r of [3, 2.6, 1.5, 1.08, 1.000001, 1, 0.999999, 0.5, MODEL_END]) {
+  const { a, b, angle } = observer(r, true);
+  check(Math.abs(a * a - b * b - (1 - 1 / r)) < 1e-10, 'regular radial frame');
+  check(angle > 0 && angle < Math.PI, 'finite critical angle');
+  const impact = r * Math.sin(angle) / (a - b * Math.cos(angle));
+  check(Math.abs(impact - Math.sqrt(27) / 2) < 1e-8, 'critical ray in observer frame');
+  if (r > 1) check(Math.abs(observer(r, false).angle - shadowAngle(r)) < 1e-9, 'static frame');
+}
+for (const locked of [true, false]) {
+  const probe = launch(start, false);
+  probe.offLimit = true;
+  probe.locked = locked;
+  const radius = () => Math.hypot(...probe.pos);
+  for (let i = 0; i < 1400 && radius() > 1; i++) {
+    advanceFlight(probe, { ...idle, forward: 1, boost: true }, 0.01, 1);
+  }
+  check(radius() < 1, 'crosses horizon');
+  for (let i = 0; i < 1400; i++) {
+    const before = radius();
+    advanceFlight(probe, { ...idle, forward: -1, strafe: 1, boost: true, brake: i < 100 }, 0.01, 1);
+    check(radius() <= before + 1e-10 && radius() >= MODEL_END - 1e-10, 'one-way interior');
+    check(cockpitView(probe, 1).forward.every(Number.isFinite), 'valid interior view');
+  }
+  check(Math.abs(radius() - MODEL_END) < 1e-9, 'model cutoff');
+}
 console.log('Flight checks passed');

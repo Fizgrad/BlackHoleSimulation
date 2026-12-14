@@ -11,11 +11,11 @@ function check(ok: boolean, label: string): void {
   result.textContent += '\n✓ ' + label;
 }
 
-function test(): void {
+async function test(): Promise<void> {
   const gl = createGL(document.createElement('canvas'));
   checkFloatFBOSupport(gl);
   gl.bindVertexArray(createFullscreenTriangle(gl));
-  const light = createDiskLight(gl, { rs: 1, diskInner: 3, diskOuter: 14, orbitSpeed: 0.32 });
+  const light = await createDiskLight(gl, { rs: 1, diskInner: 3, diskOuter: 14, orbitSpeed: 0.32 });
   gl.activeTexture(gl.TEXTURE3);
   createNoiseVolume(gl);
   const { width, height } = light.target;
@@ -57,7 +57,7 @@ function test(): void {
 }
 
 try {
-  test();
+  await test();
   result.textContent += '\nPassed';
 } catch (err) {
   result.textContent += '\nFailed: ' + String(err);

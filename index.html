@@ -7,6 +7,15 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <div id="startup" role="status">
+      <div>
+        <div class="eclipse"></div>
+        <strong>SCHWARZSCHILD</strong>
+        <progress max="9" value="0" aria-label="Startup progress"></progress>
+        <div class="boot-line"><span id="stage">Loading simulation</span><span id="percent">0%</span></div>
+        <button hidden id="retry">Retry</button>
+      </div>
+    </div>
     <canvas id="gl" aria-label="Interactive Schwarzschild black hole"></canvas>
     <details id="controls">
       <summary>
@@ -15,6 +24,10 @@
         <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
       </summary>
       <div class="settings">
+        <div class="flight-only">
+          <label><input type="checkbox" id="off-limit" /> Off Limit · Experimental</label>
+          <div class="rim-tip">Free-fall view · Cross 1 Rs with W. No return inside. Pause to observe; Reset or Esc to leave. Model stops at 0.25 Rs.</div>
+        </div>
         <label><input id="toggle-bloom" type="checkbox" checked /> Bloom</label>
         <label><input id="toggle-disk" type="checkbox" checked /> Accretion disk</label>
         <label><input id="toggle-photon-ring" type="checkbox" checked /> Photon ring</label>
@@ -56,7 +69,7 @@
           <p>Shift / X <span>Boost / brake</span></p>
           <p>Drag / arrows <span>Steer freely</span></p>
           <p>L / Esc <span>Target lock / exit</span></p>
-          <div class="rim-tip">Close to the horizon, Lock follows the rim. Use W to approach and S to back away.</div>
+          <div class="rim-tip">Lock follows the rim. S backs away more slowly near the horizon. Normal guard: 1.08 Rs.</div>
         </div>
       </div>
     </details>
@@ -103,6 +116,7 @@
         <span>4K PNG</span>
       </button>
     </div>
+    <div id="descent" class="flight-only" hidden></div>
     <div id="hud">Drag to orbit <span>·</span> Scroll to zoom</div>
     <div class="flight-only" id="guide">
       <span><kbd>W S</kbd> Thrust</span>
@@ -121,6 +135,6 @@
         <button data-hold="KeyF" aria-label="Descend"><svg viewBox="0 0 24 24"><path d="m5 11 7 7 7-7M12 18V5"/></svg></button>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

@@ -29,6 +29,7 @@ out vec4 fragColor;
 uniform vec2  u_resolution;
 
 uniform vec3  u_camPos;
+uniform vec3  u_observer; // frame A, B and shadow angular radius
 uniform vec3  u_camForward;
 uniform vec3  u_camRight;
 uniform vec3  u_camUp;
@@ -441,8 +442,14 @@ Hit traceRay(vec3 ro, vec3 rd) {
   float rdTan = max(dot(rd, e2), 1e-6);
 
   float u  = 1.0 / r0;
-  float impact = r0 * rdTan / sqrt(1.0 - u_rs / r0);
-  float du = -rdRad / impact;
+  // Past-directed null ray in a radial observer's orthonormal frame.
+  // A²-B² = 1-Rs/r. In free fall A=1, B=sqrt(Rs/r); no division
+  // by the static lapse at the horizon. Only positive energy rays
+  // can reach our exterior sky.
+  float energy = u_observer.x + u_observer.y * rdRad;
+  if (energy <= 0.0) { h.horizon = true; return h; }
+  float impact = r0 * rdTan / energy;
+  float du = -(u_observer.x * rdRad + u_observer.y) / (r0 * rdTan);
   // Critical impact parameter b_c = 3 sqrt(3) rs / 2. Approximate the
   // unresolved higher-order images by an energy-limited line profile.
   float pixel = 2.0 * u_fovTan * r0 / u_resolution.y;
@@ -450,9 +457,7 @@ Hit traceRay(vec3 ro, vec3 rd) {
   // vanishes at the photon sphere. Measure chord distance to the single
   // critical direction in the observer's own sky instead. Its cosine
   // changes sign continuously when the shell surrounds the observer.
-  float x = u_rs / r0;
-  vec2 critical = vec2((1.5 * x - 1.0) * sqrt(1.0 + 3.0 * x),
-                       1.5 * sqrt(3.0) * x * sqrt(1.0 - x));
+  vec2 critical = vec2(-cos(u_observer.z), sin(u_observer.z));
   float dist = length(vec2(rdRad, rdTan) - critical) * r0;
   float line = min(0.009 * u_rs, 0.0019 * r0);
   float width = max(line, 0.58 * pixel);
@@ -499,7 +504,12 @@ Hit traceRay(vec3 ro, vec3 rd) {
 
     float uNext   = u  + (dPhi / 6.0) * (k1u  + 2.0 * k2u  + 2.0 * k3u  + k4u);
     float duNext  = du + (dPhi / 6.0) * (k1du + 2.0 * k2du + 2.0 * k3du + k4du);
-    if (uNext * u_rs >= 1.0 || uNext > 1e3) { h.horizon = true; return h; }
+    // An inside observer can still receive light from the exterior.
+    // Stop only when the backward ray turns toward smaller radii.
+    if ((uNext * u_rs >= 1.0 && duNext >= 0.0) || uNext > 1e3) {
+      h.horizon = true;
+      return h;
+    }
 
     if (uNext <= 0.0) {
       // Interpolate the zero of 1/r. Using the last finite point here

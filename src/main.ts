@@ -15,15 +15,18 @@ import {
   resizeRenderTarget,
 } from './gl/fbo';
 import { advanceOrbit, createOrbitCamera, computeCameraBasis } from './scene/camera';
-import { advanceFlight, cockpitView, launch, setLock, steer, type Flight } from './scene/flight';
+import { advanceFlight, cockpitView, INNER_LIMIT, launch, observer, setLock, steer, type Flight } from './scene/flight';
 import { createPilot } from './scene/pilot';
 import { BELT_RADIUS, EPOCH, orbitalRate, orbits, updateOrbits } from './scene/orbits';
 import { createCockpit } from './gl/cockpit';
 import { createSound } from './audio/sound';
+import { progress, paint } from './startup';
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement | null;
 if (!canvas) throw new Error('canvas#gl not found');
 
+progress(1, 'Connecting to WebGL 2');
+await paint();
 const gl = createGL(canvas);
 checkFloatFBOSupport(gl);
 
@@ -36,12 +39,23 @@ const physics = {
   orbitSpeed: 0.32, // radians per second at the inner disk edge
 };
 
-const sceneProgram = createDiskProgram(gl, sceneFragSrc.replace('#include "bodies.frag"', bodiesSrc), physics);
-const diskLight = createDiskLight(gl, physics);
+let completed = 0;
+function linked<T>(program: T): T {
+  completed++;
+  progress(2 + completed, completed === 5 ? 'Building starfield' : 'Linking shaders · ' + completed + '/5');
+  return program;
+}
+progress(2, 'Compiling shaders');
+await paint();
+const [sceneProgram, diskLight, downsampleProgram, upsampleProgram, compositeProgram] = await Promise.all([
+  createDiskProgram(gl, sceneFragSrc.replace('#include "bodies.frag"', bodiesSrc), physics).then(linked),
+  createDiskLight(gl, physics).then(linked),
+  createProgram(gl, vertSrc, downsampleFragSrc).then(linked),
+  createProgram(gl, vertSrc, upsampleFragSrc).then(linked),
+  createProgram(gl, vertSrc, compositeFragSrc).then(linked),
+]);
+await paint();
 const bodies = new Float32Array(orbits.length * 4);
-const downsampleProgram = createProgram(gl, vertSrc, downsampleFragSrc);
-const upsampleProgram = createProgram(gl, vertSrc, upsampleFragSrc);
-const compositeProgram = createProgram(gl, vertSrc, compositeFragSrc);
 
 const vao = createFullscreenTriangle(gl);
 
@@ -49,6 +63,7 @@ const U = getUniformLocations(gl, sceneProgram, [
   'u_resolution',
   'u_time',
   'u_camPos',
+  'u_observer',
   'u_camForward',
   'u_camRight',
   'u_camUp',
@@ -291,6 +306,18 @@ const controls = document.querySelector('details')!;
 const playback = document.querySelector<HTMLButtonElement>('#playback')!;
 const orbit = document.querySelector<HTMLButtonElement>('#orbit')!;
 const flightBtn = document.querySelector<HTMLButtonElement>('#flight')!;
+const offLimit = document.querySelector<HTMLInputElement>('#off-limit')!;
+const descent = document.querySelector<HTMLElement>('#descent')!;
+offLimit.checked = false;
+offLimit.addEventListener('change', () => {
+  if (!ship) return;
+  if (offLimit.disabled) return;
+  ship.offLimit = offLimit.checked;
+  controls.open = false;
+  offLimit.blur();
+  showFlightStatus();
+  needsRender = true;
+});
 const lockBtn = document.querySelector<HTMLButtonElement>('#lock')!;
 const resetBtn = document.querySelector<HTMLButtonElement>('#reset')!;
 const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen')!;
@@ -312,6 +339,15 @@ function zoom(factor: number): void {
 
 function showFlightStatus(): void {
   if (!ship) return;
+  const distance = Math.hypot(...ship.pos) / physics.rs;
+  const inside = distance <= 1;
+  const guarded = ship.offLimit && distance < INNER_LIMIT;
+  if (offLimit.disabled !== guarded) offLimit.disabled = guarded;
+  if (offLimit.checked !== ship.offLimit) offLimit.checked = ship.offLimit;
+  if (descent.hidden === ship.offLimit) descent.hidden = !ship.offLimit;
+  const status = !inside ? 'OFF LIMIT  ·  One-way crossing' :
+    ship.limit === 'inner' ? 'Model end  ·  Reset or Esc' : 'Inside horizon  ·  No return';
+  if (descent.textContent !== status) descent.textContent = status;
   const locked = String(ship.locked);
   if (lockBtn.getAttribute('aria-pressed') !== locked) lockBtn.setAttribute('aria-pressed', locked);
   const cruise = String(ship.cruise);
@@ -337,6 +373,7 @@ function toggleCockpit(): void {
     });
     showFlightStatus();
   } else {
+    if (paused && ship?.offLimit && ship.limit === 'inner') playback.click();
     ship = null;
     boarding = 1;
     setOrbit(false);
@@ -458,6 +495,7 @@ orbit.addEventListener('click', () => {
 });
 resetBtn.addEventListener('click', () => {
   if (ship) {
+    if (paused && ship.offLimit && ship.limit === 'inner') playback.click();
     pilot.reset();
     boarding = 1;
     ship = launch(computeCameraBasis(createOrbitCamera()), false);
@@ -503,6 +541,7 @@ function updateCamera(dt: number): void {
     for (let i = 0; i < count; i++) advanceFlight(ship, input, dt / count, physics.rs);
     sound.update(cam, physics, features, false, ship, input);
     showFlightStatus();
+    if (ship.offLimit && ship.limit === 'inner') playback.click();
     return;
   }
   if (orbitStart && !paused) {
@@ -541,6 +580,7 @@ gl.uniform1i(U.u_diskLight, 6);
 
 function renderScene(t: number, seated: number): void {
   const basis = ship ? cockpitView(ship, physics.rs) : computeCameraBasis(cam);
+  const frame = observer(Math.hypot(...basis.pos) / physics.rs, !!ship?.offLimit);
   const inner = physics.diskInner / physics.rs;
   if (features.orbits) {
     updateOrbits(bodies, t, inner, physics.orbitSpeed);
@@ -554,6 +594,7 @@ function renderScene(t: number, seated: number): void {
 
   gl.uniform2f(U.u_resolution, sceneRT.width, sceneRT.height);
   gl.uniform1f(U.u_time, t);
+  gl.uniform3f(U.u_observer, frame.a, frame.b, frame.angle);
   gl.uniform3f(U.u_camPos, basis.pos[0], basis.pos[1], basis.pos[2]);
   gl.uniform3f(U.u_camForward, basis.forward[0], basis.forward[1], basis.forward[2]);
   gl.uniform3f(U.u_camRight, basis.right[0], basis.right[1], basis.right[2]);
@@ -723,6 +764,17 @@ function frame(): void {
   requestAnimationFrame(frame);
 }
 
+progress(8, 'Tracing first light');
+await paint();
+renderCurrentFrame();
+const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+gl.flush();
+if (fence) {
+  while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(requestAnimationFrame);
+  gl.deleteSync(fence);
+}
+if (gl.isContextLost()) throw Error('WebGL context lost during startup');
+lastFrameTime = performance.now();
 requestAnimationFrame(frame);
 
 // --- 4K capture -----------------------------------------------------------

@@ -9,9 +9,9 @@ interface Orbit {
 }
 
 export const orbits: readonly Orbit[] = [
-  { distance: 36, size: 0.225, tilt: 0.45, node: 5.30, phase: -1.33 },
-  { distance: 16.25, size: 0.04, tilt: 0.25, node: 5.3598, phase: 1.4758 },
-  { distance: 46, size: 0.34, tilt: 0.58, node: 1.8033, phase: 1.5850 },
+  { distance: 36, size: 0.09, tilt: 0.45, node: 5.30, phase: -1.33 },
+  { distance: 16.25, size: 0.016, tilt: 0.25, node: 5.3598, phase: 1.4758 },
+  { distance: 46, size: 0.136, tilt: 0.58, node: 1.8033, phase: 1.5850 },
 ];
 
 export function orbitalRate(distance: number, inner: number, rate: number): number {

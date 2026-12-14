@@ -13,7 +13,7 @@ export function createOrbitCamera(): OrbitCamera {
     yaw: 0.5,
     pitch: 0.062,
     distance: 19.5,
-    fovY: (47 * Math.PI) / 180,
+    fovY: (35 * Math.PI) / 180,
     roll: -0.155,
   };
 }

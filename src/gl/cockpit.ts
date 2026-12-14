@@ -110,7 +110,8 @@ export function createCockpit(gl: WebGL2RenderingContext, invalidate: () => void
       const radius = Math.hypot(...ship.pos);
       const range = (radius / rs).toFixed(2);
       const speed = (Math.hypot(...ship.velocity) / rs).toFixed(2);
-      const state = paused ? 'PAUSED' : ship.limit === 'inner' ? 'NEAR LIMIT' :
+      const state = ship.offLimit && ship.limit === 'inner' ? 'MODEL END' :
+        paused ? 'PAUSED' : radius <= rs ? 'INSIDE' : ship.limit === 'inner' ? 'NEAR LIMIT' :
         ship.limit === 'outer' ? 'FAR LIMIT' : ship.gaze > 0.06 ? 'RIM LOCK' :
         radius < 6 * rs ? 'PROXIMITY' :
         ship.cruise ? 'CRUISE' : ship.locked ? 'TRACKING' : 'FREE FLIGHT';

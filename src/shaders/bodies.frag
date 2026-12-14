@@ -160,7 +160,7 @@ vec4 debris(vec3 o, vec3 d, float span, float side) {
       float depth = dot(center - o, d);
       if (depth < 0.0 || depth >= span) continue;
       vec3 miss = o + depth * d - center;
-      float radius = 0.003 + 0.028 * pow(seed.z, 5.0);
+      float radius = 0.0012 + 0.0112 * pow(seed.z, 5.0);
       float pixel = max(0.00001, length(center - u_camPos / u_rs) * u_fovTan / u_resolution.y);
       if (length(miss) > 1.4 * radius + pixel) continue;
       vec3 q = miss / radius;
