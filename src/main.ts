@@ -20,7 +20,7 @@ import { createPilot } from './scene/pilot';
 import { BELT_RADIUS, EPOCH, orbitalRate, orbits, updateOrbits } from './scene/orbits';
 import { createCockpit } from './gl/cockpit';
 import { createSound } from './audio/sound';
-import { progress, paint } from './startup';
+import { progress, paint, record } from './startup';
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement | null;
 if (!canvas) throw new Error('canvas#gl not found');
@@ -29,6 +29,8 @@ progress(1, 'Connecting to WebGL 2');
 await paint();
 const gl = createGL(canvas);
 checkFloatFBOSupport(gl);
+record('WebGL 2 · HDR targets supported');
+record(gl.getExtension('KHR_parallel_shader_compile') ? 'Parallel shader compilation' : 'Synchronous shader compilation');
 
 const physics = {
   rs: 1.0,
@@ -40,7 +42,9 @@ const physics = {
 };
 
 let completed = 0;
-function linked<T>(program: T): T {
+async function linked<T>(name: string, pending: Promise<T>): Promise<T> {
+  const program = await pending;
+  record('Linked · ' + name);
   completed++;
   progress(2 + completed, completed === 5 ? 'Building starfield' : 'Linking shaders · ' + completed + '/5');
   return program;
@@ -48,11 +52,11 @@ function linked<T>(program: T): T {
 progress(2, 'Compiling shaders');
 await paint();
 const [sceneProgram, diskLight, downsampleProgram, upsampleProgram, compositeProgram] = await Promise.all([
-  createDiskProgram(gl, sceneFragSrc.replace('#include "bodies.frag"', bodiesSrc), physics).then(linked),
-  createDiskLight(gl, physics).then(linked),
-  createProgram(gl, vertSrc, downsampleFragSrc).then(linked),
-  createProgram(gl, vertSrc, upsampleFragSrc).then(linked),
-  createProgram(gl, vertSrc, compositeFragSrc).then(linked),
+  linked('Geodesic ray tracer', createDiskProgram(gl, sceneFragSrc.replace('#include "bodies.frag"', bodiesSrc), physics)),
+  linked('Disk irradiance', createDiskLight(gl, physics)),
+  linked('Bloom downsample', createProgram(gl, vertSrc, downsampleFragSrc)),
+  linked('Bloom upsample', createProgram(gl, vertSrc, upsampleFragSrc)),
+  linked('HDR composite', createProgram(gl, vertSrc, compositeFragSrc)),
 ]);
 await paint();
 const bodies = new Float32Array(orbits.length * 4);
@@ -199,6 +203,7 @@ async function loadGalaxyTextures(): Promise<void> {
 gl.useProgram(sceneProgram);
 gl.activeTexture(gl.TEXTURE3);
 createNoiseVolume(gl);
+record('Noise volume uploaded');
 gl.uniform3fv(U['u_galaxyCenter[0]'], galaxyList.flatMap(g => normalize3(g.center)));
 gl.uniform3fv(U['u_galaxyElong[0]'], galaxyList.flatMap(g => normalize3(g.elong)));
 gl.uniform1fv(U['u_galaxyScale[0]'], galaxyList.map(g => g.scale));
@@ -214,6 +219,7 @@ gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 gl.uniform1i(U.u_galaxyTex, 2);
 void loadGalaxyTextures();
+record('Galaxy layers · ' + galaxyList.length);
 
 const DPR_CAP = 1.5;
 const MIN_RENDER_SCALE = 0.25;
@@ -302,7 +308,7 @@ setScale();
 
 const target = createOrbitCamera();
 const pointers = new Map<number, [number, number]>();
-const controls = document.querySelector('details')!;
+const controls = document.querySelector<HTMLDetailsElement>('#controls')!;
 const playback = document.querySelector<HTMLButtonElement>('#playback')!;
 const orbit = document.querySelector<HTMLButtonElement>('#orbit')!;
 const flightBtn = document.querySelector<HTMLButtonElement>('#flight')!;
@@ -764,14 +770,22 @@ function frame(): void {
   requestAnimationFrame(frame);
 }
 
+record('Scene target · ' + sceneRT.width + ' × ' + sceneRT.height);
 progress(8, 'Tracing first light');
 await paint();
 renderCurrentFrame();
 const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
 gl.flush();
+record('First frame submitted');
 if (fence) {
-  while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(requestAnimationFrame);
+  let status = gl.clientWaitSync(fence, 0, 0);
+  while (status === gl.TIMEOUT_EXPIRED) {
+    await new Promise(requestAnimationFrame);
+    status = gl.clientWaitSync(fence, 0, 0);
+  }
   gl.deleteSync(fence);
+  if (status === gl.WAIT_FAILED) throw Error('GPU frame check failed');
+  record('First frame complete');
 }
 if (gl.isContextLost()) throw Error('WebGL context lost during startup');
 lastFrameTime = performance.now();

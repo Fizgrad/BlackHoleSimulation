@@ -7,12 +7,21 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="startup" role="status">
+    <div id="startup">
       <div>
-        <div class="eclipse"></div>
+        <div class="eclipse" aria-hidden="true">
+          <div class="photon-trail"></div>
+          <div class="plasma"></div>
+        </div>
         <strong>SCHWARZSCHILD</strong>
-        <progress max="9" value="0" aria-label="Startup progress"></progress>
-        <div class="boot-line"><span id="stage">Loading simulation</span><span id="percent">0%</span></div>
+        <div class="boot-track">
+          <progress max="9" value="0" aria-label="Startup progress"></progress>
+        </div>
+        <div class="boot-line" role="status"><span id="stage">Loading simulation</span><span id="percent">0%</span></div>
+        <details id="boot-details">
+          <summary>Startup log <span>详细日志</span></summary>
+          <div id="boot-log" role="log" aria-label="Startup events" tabindex="0"></div>
+        </details>
         <button hidden id="retry">Retry</button>
       </div>
     </div>
