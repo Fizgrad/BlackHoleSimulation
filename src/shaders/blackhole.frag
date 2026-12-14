@@ -47,6 +47,7 @@ uniform bool u_showNebulae;
 #define GAL_MAX 7
 uniform sampler2DArray u_galaxyTex;
 uniform int   u_galaxyPhotos;
+uniform int   u_galaxyCount;
 uniform vec3  u_galaxyCenter[GAL_MAX];
 uniform float u_galaxyScale[GAL_MAX];
 uniform vec3  u_galaxyElong[GAL_MAX];
@@ -234,7 +235,7 @@ vec3 galaxyProfile(vec2 p, int i) {
 
 vec3 distantGalaxies(vec3 dir) {
   vec3 col = vec3(0.0);
-  for (int i = 0; i < GAL_MAX; ++i) {
+  for (int i = 0; i < u_galaxyCount; ++i) {
     vec3 center = u_galaxyCenter[i];
     if (dot(dir, center) < 0.997) continue;
     vec3 east = normalize(cross(center, u_galaxyElong[i]));
@@ -260,12 +261,22 @@ const vec3 BLUE_CLUSTER = normalize(vec3(-0.119, 0.048, -0.992));
 
 // Six localized regions of emission (rose/teal) and reflection (blue).
 vec3 nebulae(vec3 dir) {
-  vec3 gas = nebula(dir, normalize(vec3(-0.702, 0.144, -0.698)), 26.0, vec3(0.196, 0.018, 0.038), 1.2);
-  gas += nebula(dir, BLUE_CLUSTER, 13.0, vec3(0.014, 0.033, 0.069), 3.1);
-  gas += nebula(dir, normalize(vec3(0.2, -0.5, 0.8)), 15.0, vec3(0.024, 0.093, 0.103), 7.9);
-  gas += nebula(dir, normalize(vec3(-0.7, -0.3, 0.5)), 17.0, vec3(0.119, 0.024, 0.052), 11.2);
-  gas += nebula(dir, normalize(vec3(0.6, -0.7, -0.2)), 11.0, vec3(0.026, 0.041, 0.112), 13.7);
-  gas += nebula(dir, normalize(vec3(0.4, 0.6, 0.6)), 12.0, vec3(0.121, 0.046, 0.061), 18.4);
+  // One noise kernel instead of six inlined copies.
+  const vec4 regions[6] = vec4[6](
+    vec4(normalize(vec3(-0.702, 0.144, -0.698)), 26.0),
+    vec4(BLUE_CLUSTER, 13.0),
+    vec4(normalize(vec3(0.2, -0.5, 0.8)), 15.0),
+    vec4(normalize(vec3(-0.7, -0.3, 0.5)), 17.0),
+    vec4(normalize(vec3(0.6, -0.7, -0.2)), 11.0),
+    vec4(normalize(vec3(0.4, 0.6, 0.6)), 12.0));
+  const vec4 colors[6] = vec4[6](
+    vec4(0.196, 0.018, 0.038, 1.2), vec4(0.014, 0.033, 0.069, 3.1),
+    vec4(0.024, 0.093, 0.103, 7.9), vec4(0.119, 0.024, 0.052, 11.2),
+    vec4(0.026, 0.041, 0.112, 13.7), vec4(0.121, 0.046, 0.061, 18.4));
+  vec3 gas = vec3(0.0);
+  for (int i = 0; i < regions.length(); ++i) {
+    gas += nebula(dir, regions[i].xyz, regions[i].w, colors[i].rgb, colors[i].w);
+  }
   return gas;
 }
 
@@ -481,8 +492,7 @@ Hit traceRay(vec3 ro, vec3 rd) {
   vec3 prevPos = ro;
   int crossings = 0;
 
-  for (int i = 0; i < 2048; i++) {
-    if (i >= u_maxSteps) break;
+  for (int i = 0; i < u_maxSteps; i++) {
 
     float k1u  = du;
     float k1du = -u + 1.5 * u_rs * u * u;
@@ -511,7 +521,12 @@ Hit traceRay(vec3 ro, vec3 rd) {
       return h;
     }
 
-    if (uNext <= 0.0) {
+    // Share one body shading site across finite and asymptotic segments.
+    // Inlining this routine twice duplicates all planetary materials.
+    bool escaping = uNext <= 0.0;
+    float rNext;
+    vec3 pNext;
+    if (escaping) {
       // Interpolate the zero of 1/r. Using the last finite point here
       // makes the stars jump as the jittered step count changes.
       // u is locally sinusoidal as u approaches zero. Extrapolate from
@@ -527,20 +542,18 @@ Hit traceRay(vec3 ro, vec3 rd) {
       }
       // The final step can span the entire outer system. At infinity
       // the ray is offset from the origin by its impact parameter.
-      if (local) {
-        vec3 farPoint = h.escapeDir * (110.0 * u_rs) - cross(n, h.escapeDir) * impact;
-        if (length(prevPos) < 110.0 * u_rs) bodySegment(h, prevPos, farPoint, candidates);
-      }
-      return h;
+      if (!local || length(prevPos) >= 110.0 * u_rs) return h;
+      pNext = h.escapeDir * (110.0 * u_rs) - cross(n, h.escapeDir) * impact;
+    } else {
+      angle = stepRotation * angle;
+      rNext = 1.0 / uNext;
+      pNext = (angle.x * e1c + angle.y * e2) * rNext;
     }
-
-    angle = stepRotation * angle;
-    float rNext = 1.0 / uNext;
-    vec3 pNext = (angle.x * e1c + angle.y * e2) * rNext;
     if (local && min(u, uNext) * u_rs < 0.066 && bodySegment(h, prevPos, pNext, candidates)) {
-      h.horizon = true;
+      h.horizon = !escaping;
       return h;
     }
+    if (escaping) return h;
 
     // Composite the thin line once, behind any foreground extinction.
     if (ring > 0.0001 && rNext < 1.85 * u_rs) {

@@ -20,13 +20,13 @@ import { createPilot } from './scene/pilot';
 import { BELT_RADIUS, EPOCH, orbitalRate, orbits, updateOrbits } from './scene/orbits';
 import { createCockpit } from './gl/cockpit';
 import { createSound } from './audio/sound';
-import { progress, paint, record } from './startup';
+import { progress, record } from './startup';
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement | null;
 if (!canvas) throw new Error('canvas#gl not found');
 
 progress(1, 'Connecting to WebGL 2');
-await paint();
+await new Promise(requestAnimationFrame);
 const gl = createGL(canvas);
 checkFloatFBOSupport(gl);
 record('WebGL 2 · HDR targets supported');
@@ -41,24 +41,33 @@ const physics = {
   orbitSpeed: 0.32, // radians per second at the inner disk edge
 };
 
-let completed = 0;
+const pendingPrograms = new Set<string>();
 async function linked<T>(name: string, pending: Promise<T>): Promise<T> {
+  pendingPrograms.add(name);
   const program = await pending;
+  pendingPrograms.delete(name);
   record('Linked · ' + name);
-  completed++;
-  progress(2 + completed, completed === 5 ? 'Building starfield' : 'Linking shaders · ' + completed + '/5');
+  const remaining = pendingPrograms.size;
+  const stage = remaining === 1 ? 'Linking · ' + [...pendingPrograms][0] :
+    remaining ? 'Linking shaders · ' + (5 - remaining) + '/5' : 'Building starfield';
+  progress(7 - remaining, stage);
   return program;
 }
 progress(2, 'Compiling shaders');
-await paint();
-const [sceneProgram, diskLight, downsampleProgram, upsampleProgram, compositeProgram] = await Promise.all([
+const compileStart = performance.now();
+const programs = Promise.all([
   linked('Geodesic ray tracer', createDiskProgram(gl, sceneFragSrc.replace('#include "bodies.frag"', bodiesSrc), physics)),
   linked('Disk irradiance', createDiskLight(gl, physics)),
   linked('Bloom downsample', createProgram(gl, vertSrc, downsampleFragSrc)),
   linked('Bloom upsample', createProgram(gl, vertSrc, upsampleFragSrc)),
   linked('HDR composite', createProgram(gl, vertSrc, compositeFragSrc)),
 ]);
-await paint();
+gl.flush();
+gl.activeTexture(gl.TEXTURE3);
+createNoiseVolume(gl);
+record('Noise volume uploaded');
+const [sceneProgram, diskLight, downsampleProgram, upsampleProgram, compositeProgram] = await programs;
+record('Shader batch · ' + Math.round(performance.now() - compileStart) + ' ms');
 const bodies = new Float32Array(orbits.length * 4);
 
 const vao = createFullscreenTriangle(gl);
@@ -81,6 +90,8 @@ const U = getUniformLocations(gl, sceneProgram, [
   'u_showOrbits',
   'u_bodies[0]',
   'u_belt',
+  'u_beltLanes',
+  'u_galaxyCount',
   'u_diskLight',
   'u_showNebulae',
   'u_galaxyTex',
@@ -201,9 +212,6 @@ async function loadGalaxyTextures(): Promise<void> {
 }
 
 gl.useProgram(sceneProgram);
-gl.activeTexture(gl.TEXTURE3);
-createNoiseVolume(gl);
-record('Noise volume uploaded');
 gl.uniform3fv(U['u_galaxyCenter[0]'], galaxyList.flatMap(g => normalize3(g.center)));
 gl.uniform3fv(U['u_galaxyElong[0]'], galaxyList.flatMap(g => normalize3(g.elong)));
 gl.uniform1fv(U['u_galaxyScale[0]'], galaxyList.map(g => g.scale));
@@ -581,6 +589,8 @@ gl.useProgram(sceneProgram);
 gl.uniform1i(U.u_maxSteps, physics.maxSteps);
 gl.uniform1f(U.u_dPhi, physics.dPhi);
 gl.uniform1i(U.u_diskLight, 6);
+gl.uniform1i(U.u_beltLanes, 3);
+gl.uniform1i(U.u_galaxyCount, galaxyList.length);
 
 // --- render loop ---------------------------------------------------------
 
@@ -772,7 +782,7 @@ function frame(): void {
 
 record('Scene target · ' + sceneRT.width + ' × ' + sceneRT.height);
 progress(8, 'Tracing first light');
-await paint();
+await new Promise(requestAnimationFrame);
 renderCurrentFrame();
 const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
 gl.flush();

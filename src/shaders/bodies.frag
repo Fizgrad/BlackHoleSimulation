@@ -2,6 +2,7 @@
 uniform bool u_showOrbits;
 uniform vec4 u_bodies[3]; // banded giant, rocky world, stellar companion
 uniform vec2 u_belt;      // reference radius and accumulated phase
+uniform int u_beltLanes;
 uniform highp sampler2D u_diskLight;
 
 bvec3 bodyCandidates(vec3 plane) {
@@ -140,7 +141,7 @@ vec4 debris(vec3 o, vec3 d, float span, float side) {
   const float sectors = 274.0;
   const float stepAngle = 6.2831853 / sectors;
   vec4 result = vec4(0.0);
-  for (int lane = 0; lane < 3; lane++) {
+  for (int lane = 0; lane < u_beltLanes; lane++) {
     float r = u_belt.x + 0.47 * float(lane - 1);
     if (b2 >= r * r) continue;
     float delta = sqrt(r * r - b2);

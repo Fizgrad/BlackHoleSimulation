@@ -39,6 +39,8 @@ export async function createProgram(
   gl.attachShader(prog, vs);
   gl.attachShader(prog, fs);
   gl.linkProgram(prog);
+  // Submit sibling programs before querying status, even without KHR.
+  await Promise.resolve();
   // Asking for compile status immediately would force a synchronous wait.
   while (parallel && !gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {
     if (gl.isContextLost()) throw Error('WebGL context lost during startup');

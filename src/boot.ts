@@ -1,7 +1,6 @@
-import { paint, ready, failed } from './startup';
+import { ready, failed } from './startup';
 
 async function start() {
-  await paint();
   await import('./main');
   await ready();
 }
